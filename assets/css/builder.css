@@ -1305,3 +1305,26 @@
 .am-toast.out {
 	opacity: 0;
 }
+
+/* ---------------------------------------------------------------- */
+/* Structure panel: badge on animated elements (data-avro-anim)       */
+/* ---------------------------------------------------------------- */
+
+#bricks-structure li[data-avro-anim] > .structure-item .title::after,
+#bricks-structure li[data-avro-anim-in] > .structure-item .title::after {
+	content: "";
+	display: inline-block;
+	width: 0;
+	height: 0;
+	margin-left: 6px;
+	vertical-align: middle;
+	border-style: solid;
+	border-width: 4px 0 4px 7px;
+	border-color: transparent transparent transparent var(--builder-color-accent, #ffd64f);
+	opacity: 0.9;
+}
+
+/* Contains animated elements (row itself not animated): dimmed badge. */
+#bricks-structure li[data-avro-anim-in] > .structure-item .title::after {
+	opacity: 0.35;
+}

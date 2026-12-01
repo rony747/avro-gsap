@@ -2571,7 +2571,66 @@
 	/* ================================================================== */
 
 	function updateTabIndicator() {
-		/* The group lives in Bricks' own panel: no custom indicator needed. */
+		decorateStructure();
+	}
+
+	/** Whether an element (Bricks state object) has an enabled animation. */
+	function isAnimated(el) {
+		var st = el && el.settings;
+		if (!st || Array.isArray(st)) {
+			return false;
+		}
+		var c = st[KEY];
+		return !!(c && typeof c === 'object' && c.on) || !!st.avro_gsap_enable;
+	}
+
+	/**
+	 * Structure panel badges: mark animated elements with data-avro-anim on
+	 * their <li data-id>. Vue never touches unknown attributes, so the mark
+	 * survives re-renders; the badge itself is CSS (builder.css).
+	 */
+	function decorateStructure() {
+		var rows = document.querySelectorAll('#bricks-structure li[data-id]');
+
+		if (!rows.length) {
+			return;
+		}
+
+		var list = allElements();
+		var byId = {};
+		var animated = {};
+		var inside = {};
+
+		list.forEach(function (el) {
+			byId[el.id] = el;
+		});
+
+		list.forEach(function (el) {
+			if (!isAnimated(el)) {
+				return;
+			}
+			animated[el.id] = true;
+			// Mark ancestors so collapsed rows still hint at animated content.
+			for (var p = byId[el.parent], guard = 0; p && guard < 100; p = byId[p.parent], guard++) {
+				inside[p.id] = true;
+			}
+		});
+
+		Array.prototype.forEach.call(rows, function (li) {
+			var id = li.getAttribute('data-id');
+			setFlag(li, 'data-avro-anim', !!animated[id]);
+			setFlag(li, 'data-avro-anim-in', !animated[id] && !!inside[id]);
+		});
+	}
+
+	function setFlag(node, attr, on) {
+		if (on !== node.hasAttribute(attr)) {
+			if (on) {
+				node.setAttribute(attr, '');
+			} else {
+				node.removeAttribute(attr);
+			}
+		}
 	}
 
 	/**
@@ -2694,6 +2753,7 @@
 			requestAnimationFrame(function () {
 				scheduled = false;
 				ensureMount();
+				decorateStructure();
 			});
 		}).observe(document.body, { childList: true, subtree: true });
 
