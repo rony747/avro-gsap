@@ -410,7 +410,7 @@
 	];
 
 	var CATS = [
-		['entrance', 'Entrance'], ['text', 'Text'], ['scroll', 'Scroll'], ['hover', 'Hover'], ['loop', 'Loop'], ['mine', 'My Library']
+		['entrance', 'Entrance'], ['text', 'Text'], ['scroll', 'Scroll'], ['hover', 'Hover'], ['loop', 'Loop'], ['recipes', 'Recipes'], ['mine', 'My Library']
 	];
 
 	/* ================================================================== */
@@ -1434,6 +1434,188 @@
 		preview();
 	}
 
+	/* ================================================================== */
+	/* Recipes: multi-element timelines built from the selected element    */
+	/* ================================================================== */
+
+	function selList(list) {
+		return list.map(elementSelector).join(', ');
+	}
+
+	function recipeStep(label, list, from, to, o) {
+		o = o || {};
+		return {
+			id: 's' + Math.random().toString(36).slice(2, 8),
+			label: label,
+			target: { type: 'selector', selector: selList(list), scope: 'inside' },
+			method: 'fromTo',
+			from: rows(from),
+			to: rows(to),
+			duration: o.duration || 0.6,
+			ease: o.ease || 'power3.out',
+			at: o.at === undefined ? '>' : String(o.at),
+			stagger: list.length > 1 ? (o.stagger || 0.1) : 0
+		};
+	}
+
+	/** Base config for a recipe: no main tween, timeline driven by scroll. */
+	function recipeBase(steps, scroll) {
+		var c = defaults();
+		c.from = [];
+		c.to = [];
+		c.trigger = 'scroll';
+		c.scroll = assignObj(c.scroll, scroll || { start: 'top 80%', actions: 'play none none reverse' });
+		c.tl = { on: true, steps: steps, mainAt: '0', repeat: 0, yoyo: false };
+		return c;
+	}
+
+	function assignObj(a, b) {
+		for (var k in b) {
+			a[k] = b[k];
+		}
+		return a;
+	}
+
+	var TYPE_GROUPS = {
+		heading: /^(heading|post-title)$/,
+		text: /^(text-basic|text|rich-text|post-excerpt)$/,
+		button: /^(button|text-link)$/,
+		media: /^(image|video|svg|icon|logo)$/
+	};
+
+	var RECIPES = [
+		{
+			id: 'sequence', label: 'Sequence children', icon: 'stagger',
+			desc: 'Each child fades up after the previous one.',
+			build: function (id) {
+				var kids = descendants(id).filter(function (d) {
+					return d.depth === 0;
+				}).map(function (d) {
+					return d.el;
+				}).slice(0, 12);
+				if (kids.length < 2) {
+					return 'Needs 2+ child elements';
+				}
+				return recipeBase(kids.map(function (k, i) {
+					return recipeStep(elementLabel(k), [k], { opacity: 0, y: 40 }, { opacity: 1, y: 0 }, { at: i ? '>' : '0' });
+				}));
+			}
+		},
+		{
+			id: 'overlap', label: 'Overlap children', icon: 'layers',
+			desc: 'Same, but each child starts 0.3s early. Smoother.',
+			build: function (id) {
+				var c = RECIPES[0].build(id);
+				if (typeof c === 'string') {
+					return c;
+				}
+				c.tl.steps.forEach(function (st, i) {
+					st.at = i ? '-=0.3' : '0';
+				});
+				return c;
+			}
+		},
+		{
+			id: 'hero', label: 'Hero intro', icon: 'text',
+			desc: 'Headings rise, then text, then buttons pop and images settle.',
+			build: function (id) {
+				var all = descendants(id).map(function (d) {
+					return d.el;
+				});
+				var pick = function (re) {
+					return all.filter(function (e) {
+						return re.test(e.name || '');
+					}).slice(0, 12);
+				};
+				var g = { heading: pick(TYPE_GROUPS.heading), text: pick(TYPE_GROUPS.text), button: pick(TYPE_GROUPS.button), media: pick(TYPE_GROUPS.media) };
+				var steps = [];
+				if (g.heading.length) {
+					steps.push(recipeStep('Headings', g.heading, { opacity: 0, y: 60 }, { opacity: 1, y: 0 }, { duration: 0.9, ease: 'power4.out', at: '0', stagger: 0.12 }));
+				}
+				if (g.text.length) {
+					steps.push(recipeStep('Text', g.text, { opacity: 0, y: 30 }, { opacity: 1, y: 0 }, { duration: 0.7, at: steps.length ? '-=0.5' : '0' }));
+				}
+				if (g.button.length) {
+					steps.push(recipeStep('Buttons', g.button, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }, { duration: 0.6, ease: 'back.out(1.8)', at: steps.length ? '-=0.3' : '0' }));
+				}
+				if (g.media.length) {
+					steps.push(recipeStep('Images', g.media, { opacity: 0, scale: 1.1 }, { opacity: 1, scale: 1 }, { duration: 1, at: steps.length ? '<' : '0' }));
+				}
+				if (steps.length < 2) {
+					return 'Needs at least two of: heading, text, button, image';
+				}
+				return recipeBase(steps, { start: 'top 85%', actions: 'play none none none' });
+			}
+		},
+		{
+			id: 'stack', label: 'Pinned card stack', icon: 'film',
+			desc: 'Pins this section; its cards fly in one by one as you scroll.',
+			build: function (id) {
+				// The busiest container (self or inside) holds the cards.
+				var cands = [{ el: (allElements().filter(function (e) {
+					return e.id === id;
+				})[0]) }].concat(descendants(id));
+				var best = null;
+				cands.forEach(function (d) {
+					var n = d.el && d.el.children ? d.el.children.length : 0;
+					if (n >= 2 && (!best || n > best.children.length)) {
+						best = d.el;
+					}
+				});
+				if (!best) {
+					return 'Needs a container with 2+ cards inside';
+				}
+				var byId = {};
+				allElements().forEach(function (e) {
+					byId[e.id] = e;
+				});
+				var cards = best.children.map(function (cid) {
+					return byId[cid];
+				}).filter(Boolean).slice(0, 8);
+				var steps = cards.map(function (card, i) {
+					return recipeStep(elementLabel(card), [card], { opacity: 0, y: 140, rotation: i % 2 ? 6 : -6 }, { opacity: 1, y: 0, rotation: 0 }, { duration: 1, at: String(i), ease: 'power2.out' });
+				});
+				return recipeBase(steps, { start: 'top top', end: '+=' + (cards.length * 80) + '%', scrub: true, smooth: 0.6, pin: true, pinSpacing: true, actions: 'play none none none' });
+			}
+		}
+	];
+
+	function applyRecipe(r) {
+		var built = r.build(elId);
+		if (typeof built === 'string') {
+			toast(built);
+			return;
+		}
+		stopPreview();
+		cfg = normalize(built);
+		cfg.on = true;
+		cfg.preset = 'recipe:' + r.id;
+		commit(true, true);
+		preview();
+		toast(r.label + ' applied (' + cfg.tl.steps.length + ' timeline steps)');
+	}
+
+	function recipesGrid() {
+		return h('div', { class: 'am-recipes' }, RECIPES.map(function (r) {
+			var check = r.build(elId);
+			var ok = typeof check !== 'string';
+			return h('button', {
+				type: 'button',
+				class: 'am-recipe' + (cfg && cfg.preset === 'recipe:' + r.id ? ' active' : '') + (ok ? '' : ' is-disabled'),
+				title: ok ? r.desc : check,
+				disabled: ok ? undefined : true,
+				on: {
+					click: function () {
+						applyRecipe(r);
+					}
+				}
+			}, icon(r.icon), h('span', { class: 'am-recipe-text' },
+				h('strong', { text: r.label }),
+				h('small', { text: ok ? r.desc + ' (' + check.tl.steps.length + ' steps)' : check })
+			));
+		}));
+	}
+
 	/** Plain text of an element's content setting (for number detection). */
 	function elementText(el) {
 		var t = el && el.settings ? el.settings.text : '';
@@ -1530,6 +1712,10 @@
 		}));
 
 		var gridEl = h('div', { class: 'am-presets' });
+
+		if (cat === 'recipes') {
+			return [suggestedRow(), tabs, note('Builds a timeline on this element from the elements inside it. Replaces its current animation (undo with Ctrl/Cmd+Z).'), recipesGrid()];
+		}
 
 		if (cat === 'mine') {
 			if (!library.length) {
@@ -2466,13 +2652,23 @@
 				nodes.push(note('Played from code (JS trigger). Switch to Advanced to change it.'));
 			}
 
-			nodes.push(
-				grid(
-					field('Duration', inputNumber(bindPath('duration'), { unit: 's', placeholder: '0.8' })),
-					field('Delay', inputNumber(bindPath('delay'), { unit: 's', placeholder: '0' }))
-				),
-				field('Easing', easeControl(bindPath('ease')), { full: true })
-			);
+			var hasMain = (cfg.from || []).some(function (r) {
+				return r && r.p;
+			}) || (cfg.to || []).some(function (r) {
+				return r && r.p;
+			});
+
+			if (hasMain || !(cfg.tl && cfg.tl.on && cfg.tl.steps.length)) {
+				nodes.push(
+					grid(
+						field('Duration', inputNumber(bindPath('duration'), { unit: 's', placeholder: '0.8' })),
+						field('Delay', inputNumber(bindPath('delay'), { unit: 's', placeholder: '0' }))
+					),
+					field('Easing', easeControl(bindPath('ease')), { full: true })
+				);
+			} else {
+				nodes.push(note('Each timeline step has its own duration and easing (Advanced → Timeline).'));
+			}
 
 			var extra = advancedInUse(cfg);
 			nodes.push(h('div', { class: 'am-advanced-hint' },

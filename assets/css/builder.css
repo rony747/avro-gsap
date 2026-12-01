@@ -1429,3 +1429,56 @@
 #avro-motion-panel .am-preset-suggest {
 	border-color: color-mix(in srgb, var(--builder-color-accent, #ffd64f) 45%, transparent);
 }
+
+/* ---------------------------------------------------------------- */
+/* Recipes                                                            */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-recipes {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+#avro-motion-panel .am-recipe {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	padding: 10px;
+	border: 1px solid var(--builder-border-color, rgba(255, 255, 255, .08));
+	border-radius: var(--am-radius);
+	background: var(--builder-bg-3);
+	text-align: left;
+	cursor: pointer;
+}
+
+#avro-motion-panel .am-recipe:hover,
+#avro-motion-panel .am-recipe.active {
+	border-color: var(--builder-color-accent, #ffd64f);
+}
+
+#avro-motion-panel .am-recipe.is-disabled {
+	opacity: .45;
+	cursor: not-allowed;
+}
+
+#avro-motion-panel .am-recipe svg {
+	flex: 0 0 auto;
+	width: 18px;
+	height: 18px;
+	margin-top: 1px;
+}
+
+#avro-motion-panel .am-recipe-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	line-height: 1.35;
+}
+
+#avro-motion-panel .am-recipe-text small {
+	opacity: .7;
+	font-size: 11px;
+}
