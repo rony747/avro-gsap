@@ -1615,3 +1615,41 @@
 	justify-content: center;
 	opacity: .7;
 }
+
+/* ---------------------------------------------------------------- */
+/* Checks                                                             */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-checks {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0 0 10px;
+}
+
+#avro-motion-panel .am-check {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 10px;
+	border-radius: var(--am-radius);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+#avro-motion-panel .am-check svg {
+	flex: 0 0 auto;
+	width: 14px;
+	height: 14px;
+	margin-top: 1px;
+}
+
+#avro-motion-panel .am-check-warn {
+	color: #fecaca;
+	background: rgba(248, 113, 113, .14);
+}
+
+#avro-motion-panel .am-check-tip {
+	color: #fde68a;
+	background: rgba(251, 191, 36, .12);
+}

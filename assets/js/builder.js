@@ -1448,6 +1448,146 @@
 	}
 
 	/* ================================================================== */
+	/* Checks: common mistakes, explained                                  */
+	/* ================================================================== */
+
+	var LAYOUT_FIX = {
+		width: 'scaleX', height: 'scaleY', top: 'y', bottom: 'y', left: 'x', right: 'x',
+		margin: 'x / y', marginTop: 'y', marginBottom: 'y', marginLeft: 'x', marginRight: 'x',
+		padding: 'scale', paddingTop: 'y', paddingBottom: 'y', paddingLeft: 'x', paddingRight: 'x',
+		fontSize: 'scale'
+	};
+
+	/** Every property row of the main tween and visible timeline steps. */
+	function allPropRows(c) {
+		var out = [];
+		var push = function (list, where) {
+			(list || []).forEach(function (r) {
+				if (r && r.p) {
+					out.push({ p: r.p, v: r.v, where: where });
+				}
+			});
+		};
+		push(c.from, 'from');
+		push(c.to, 'to');
+		if (c.tl && c.tl.on) {
+			c.tl.steps.forEach(function (st) {
+				if (st && !st.hidden) {
+					push(st.from, 'step');
+					push(st.to, 'step');
+				}
+			});
+		}
+		return out;
+	}
+
+	/** Nearest canvas ancestor that breaks position: fixed (and so pinning). */
+	function pinBreakingAncestor(el) {
+		var w = canvasWin();
+		if (!w || !el) {
+			return null;
+		}
+		for (var p = el.parentElement; p && p !== w.document.body && p !== w.document.documentElement; p = p.parentElement) {
+			var cs = w.getComputedStyle(p);
+			var reason = cs.transform !== 'none' ? 'transform' : cs.filter !== 'none' ? 'filter' : cs.perspective !== 'none' ? 'perspective' : /paint|layout|strict|content/.test(cs.contain || '') ? 'contain' : /transform|filter|perspective/.test(cs.willChange || '') ? 'will-change' : '';
+			if (reason) {
+				return { node: p, reason: reason };
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * @return {Array<{level: string, text: string}>} level: warn | tip
+	 */
+	function runChecks(c) {
+		var out = [];
+		if (!c || !c.on) {
+			return out;
+		}
+
+		// Layout properties: re-layout every frame.
+		var seen = {};
+		allPropRows(c).forEach(function (r) {
+			var base = String(r.p);
+			if (LAYOUT_FIX[base] && !seen[base]) {
+				seen[base] = true;
+				out.push({ level: 'tip', text: '"' + base + '" makes the browser re-layout the page on every frame (can stutter). For smooth motion use ' + LAYOUT_FIX[base] + ' instead.' });
+			}
+		});
+
+		var scroll = c.trigger === 'scroll' ? c.scroll || {} : {};
+
+		if (scroll.pin) {
+			var canvasNode = canvasEl(elId);
+			var pinNode = canvasNode;
+			if (scroll.el === 'parent' && canvasNode) {
+				pinNode = canvasNode.parentElement;
+			} else if (scroll.el === 'selector' && scroll.selector && canvasNode) {
+				try {
+					pinNode = canvasNode.ownerDocument.querySelector(scroll.selector) || canvasNode;
+				} catch (e) { /* invalid selector: reported by the match badge */ }
+			}
+			var bad = pinBreakingAncestor(pinNode);
+			if (bad) {
+				var label = bad.node.getAttribute('data-id') ? elementLabel(allElements().filter(function (x) {
+					return x.id === bad.node.getAttribute('data-id');
+				})[0] || { id: bad.node.getAttribute('data-id') }) : bad.node.tagName.toLowerCase();
+				out.push({ level: 'warn', text: 'Pinning will not work here: the parent "' + label + '" has a CSS ' + bad.reason + '. Remove it, or pin a higher element.' });
+			}
+
+			var movesSelf = (!c.target || c.target.type === 'self') && (c.scroll.el || 'self') === 'self' && allPropRows(c).some(function (r) {
+				return r.where !== 'step' && /^(x|y|xPercent|yPercent|top|left|scale|scaleX|scaleY)$/.test(r.p);
+			});
+			if (movesSelf) {
+				out.push({ level: 'warn', text: 'This element is pinned and moves itself at the same time; they fight each other. Animate the elements inside it (Target) and keep the pinned one still.' });
+			}
+		}
+
+		// Ends invisible on an entrance trigger.
+		if ((c.trigger === 'load' || c.trigger === 'scroll') && !scroll.scrub && (c.method === 'to' || c.method === 'fromTo')) {
+			var endsHidden = (c.to || []).some(function (r) {
+				return r && (r.p === 'opacity' || r.p === 'autoAlpha') && String(r.v).trim() !== '' && Number(r.v) === 0;
+			});
+			var loops = c.adv && (c.adv.yoyo || c.adv.repeat);
+			if (endsHidden && !loops) {
+				out.push({ level: 'warn', text: 'This animation ends at opacity 0, so the element disappears and stays hidden. Swap From/To, or use "From" for entrances.' });
+			}
+		}
+
+		// Very long one-off timings.
+		var infinite = c.adv && c.adv.repeat < 0;
+		var isLoop = infinite || allPropRows(c).some(function (r) {
+			return r.p === 'marquee';
+		});
+		if (!scroll.scrub && !isLoop) {
+			if (Number(c.duration) > 5) {
+				out.push({ level: 'tip', text: 'Duration ' + c.duration + 's is long for a one-off animation. Most feel right between 0.4s and 1.2s.' });
+			}
+			if (Number(c.delay) > 3) {
+				out.push({ level: 'tip', text: 'Delay ' + c.delay + 's: visitors may scroll past before it starts.' });
+			}
+		}
+
+		return out;
+	}
+
+	function checksBox() {
+		var box = h('div', { class: 'am-checks' });
+		var fill = function () {
+			var list = runChecks(cfg);
+			box.innerHTML = '';
+			box.style.display = list.length ? '' : 'none';
+			list.forEach(function (item) {
+				box.appendChild(h('div', { class: 'am-check am-check-' + item.level }, icon(item.level === 'warn' ? 'info' : 'wand'), h('span', { text: item.text })));
+			});
+		};
+		liveMatchers.push(fill);
+		fill();
+		return box;
+	}
+
+	/* ================================================================== */
 	/* Page overview: every animation on the page                          */
 	/* ================================================================== */
 
@@ -2857,6 +2997,10 @@
 			mount.appendChild(classEditBanner());
 		}
 		mount.appendChild(modeSwitch());
+
+		if (cfg) {
+			mount.appendChild(checksBox());
+		}
 
 		if (!cfg && inherited && !editClass) {
 			mount.appendChild(classCard());
