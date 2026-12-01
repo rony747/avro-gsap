@@ -1434,6 +1434,85 @@
 		preview();
 	}
 
+	/** Plain text of an element's content setting (for number detection). */
+	function elementText(el) {
+		var t = el && el.settings ? el.settings.text : '';
+		return typeof t === 'string' ? t.replace(/<[^>]*>/g, '').trim() : '';
+	}
+
+	/**
+	 * Presets that suit the selected element type, best first.
+	 *
+	 * @return {{label: string, ids: string[]}}
+	 */
+	function suggestions() {
+		var el = activeElement();
+		if (!el) {
+			return { label: '', ids: [] };
+		}
+		var name = el.name || '';
+		var kids = el.children ? el.children.length : 0;
+		var text = elementText(el);
+		var isNumber = /^[^\d]{0,3}\d[\d.,\s]*[^\d]{0,6}$/.test(text) && text.length <= 12;
+		var ids;
+
+		if (name === 'heading') {
+			ids = ['textReveal', 'charsRotate', 'charsUp', 'wordsBlur', 'scramble'];
+		} else if (/^(text-basic|text|rich-text|post-title|post-excerpt)$/.test(name)) {
+			ids = isNumber ? ['counter', 'popIn', 'fadeUp', 'scaleIn'] : ['wordsBlur', 'textReveal', 'typewriter', 'fadeUp', 'blurReveal'];
+		} else if (/^(image|video|svg|logo|image-gallery|carousel)$/.test(name)) {
+			ids = ['clipReveal', 'clipUp', 'zoomOut', 'scrollScale', 'parallax'];
+		} else if (name === 'icon' || name === 'icon-box') {
+			ids = ['popIn', 'float', 'pulse', 'spin', 'rotateIn'];
+		} else if (/^(button|text-link|link|nav-menu|nav-nested)$/.test(name)) {
+			ids = ['hoverGrow', 'hoverLift', 'hoverTilt', 'pulse', 'fadeUp'];
+		} else if (/^(section|container|block|div)$/.test(name)) {
+			ids = kids >= 2 ? ['staggerUp', 'fadeUp', 'scrubFade', 'scaleIn', 'blurReveal'] : ['fadeUp', 'scaleIn', 'blurReveal', 'clipUp', 'scrubFade'];
+		} else {
+			ids = ['fadeUp', 'fadeIn', 'scaleIn', 'blurReveal', 'slideRight'];
+		}
+
+		var defs = (window.bricksData && window.bricksData.elements) || {};
+		var typeLabel = (defs[name] && defs[name].label) || name;
+
+		return { label: typeLabel, ids: ids.filter(function (id) {
+			return PRESETS.some(function (p) {
+				return p.id === id;
+			});
+		}) };
+	}
+
+	function presetButton(p, o) {
+		o = o || {};
+		return h('button', {
+			type: 'button',
+			class: 'am-preset' + (o.cls ? ' ' + o.cls : '') + (cfg && cfg.preset === p.id ? ' active' : ''),
+			title: p.label,
+			on: {
+				click: function () {
+					applyPreset(p.def, p.id);
+				}
+			}
+		}, icon(p.icon), h('span', { text: p.label }));
+	}
+
+	function suggestedRow() {
+		var sug = suggestions();
+		if (!sug.ids.length) {
+			return null;
+		}
+		var byId = {};
+		PRESETS.forEach(function (p) {
+			byId[p.id] = p;
+		});
+		return h('div', { class: 'am-suggest' },
+			h('div', { class: 'am-suggest-head' }, icon('wand'), h('span', { text: 'Suggested for ' + sug.label })),
+			h('div', { class: 'am-presets am-presets-suggest' }, sug.ids.map(function (id) {
+				return presetButton(byId[id], { cls: 'am-preset-suggest' });
+			}))
+		);
+	}
+
 	function presetsSection() {
 		var cat = ui.cat || 'entrance';
 		var tabs = h('div', { class: 'am-cats' }, CATS.map(function (c) {
@@ -1479,20 +1558,11 @@
 			PRESETS.filter(function (p) {
 				return p.cat === cat;
 			}).forEach(function (p) {
-				gridEl.appendChild(h('button', {
-					type: 'button',
-					class: 'am-preset' + (cfg && cfg.preset === p.id ? ' active' : ''),
-					title: p.label,
-					on: {
-						click: function () {
-							applyPreset(p.def, p.id);
-						}
-					}
-				}, icon(p.icon), h('span', { text: p.label })));
+				gridEl.appendChild(presetButton(p));
 			});
 		}
 
-		return [tabs, gridEl];
+		return [suggestedRow(), tabs, gridEl];
 	}
 
 	/* ================================================================== */

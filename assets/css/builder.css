@@ -1395,3 +1395,37 @@
 #avro-motion-panel .am-match-ok { color: #4ade80; }
 #avro-motion-panel .am-match-warn { color: #fbbf24; }
 #avro-motion-panel .am-match-bad { color: #f87171; }
+
+/* ---------------------------------------------------------------- */
+/* Suggested presets for the element type                             */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-suggest {
+	margin-bottom: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--builder-border-color, rgba(255, 255, 255, .08));
+}
+
+#avro-motion-panel .am-suggest-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 8px;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: .04em;
+	opacity: .75;
+}
+
+#avro-motion-panel .am-suggest-head svg {
+	width: 13px;
+	height: 13px;
+}
+
+#avro-motion-panel .am-presets-suggest {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+#avro-motion-panel .am-preset-suggest {
+	border-color: color-mix(in srgb, var(--builder-color-accent, #ffd64f) 45%, transparent);
+}
