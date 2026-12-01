@@ -22,6 +22,8 @@ class Avro_GSAP_Frontend {
 	const ATTR      = 'data-avro-motion';
 	const ATTR_HIDE = 'data-avro-fouc';
 
+	const GUARD_ID = 'avro-motion-guard';
+
 	/**
 	 * Singleton instance.
 	 *
@@ -45,6 +47,13 @@ class Avro_GSAP_Frontend {
 	private $image_roots = [];
 
 	/**
+	 * Whether the flash guard CSS was already printed on this page.
+	 *
+	 * @var bool
+	 */
+	private $guard_printed = false;
+
+	/**
 	 * Get the singleton instance.
 	 *
 	 * @return Avro_GSAP_Frontend
@@ -62,7 +71,7 @@ class Avro_GSAP_Frontend {
 	 */
 	private function __construct() {
 		add_filter( 'bricks/element/render_attributes', [ $this, 'render_attributes' ], 10, 3 );
-		add_action( 'wp_head', [ $this, 'print_flash_guard' ], 1 );
+		add_filter( 'bricks/frontend/render_element', [ $this, 'prepend_flash_guard' ], 10, 2 );
 		add_action( 'wp_footer', [ $this, 'enqueue_if_used' ], 5 );
 	}
 
@@ -160,15 +169,52 @@ class Avro_GSAP_Frontend {
 	}
 
 	/**
-	 * Tiny CSS guard (with a 3s CSS-only safety reveal + noscript fallback).
+	 * Print the flash guard CSS only on pages that need it: right before the
+	 * first top-level element (section) that contains a pre-hidden element.
+	 * Pages without entrance animations get no CSS at all.
+	 *
+	 * Top-level elements render in document order, so the guard always comes
+	 * before every hidden element. Nested templates render their own roots
+	 * first; a second guard is added in front of an outer root whose own
+	 * hidden element would otherwise precede the nested guard.
+	 *
+	 * @param string          $html    Element HTML.
+	 * @param \Bricks\Element $element Element instance.
+	 * @return string
 	 */
-	public function print_flash_guard() {
-		if ( $this->is_builder_context() || ! Avro_GSAP_Settings::get( 'prevent_flash' ) ) {
-			return;
+	public function prepend_flash_guard( $html, $element ) {
+		if ( ! is_string( $html ) || false === strpos( $html, self::ATTR_HIDE ) || $this->is_builder_context() ) {
+			return $html;
 		}
 
-		echo "<style id=\"avro-motion-guard\">[data-avro-fouc]{visibility:hidden;animation:avro-motion-reveal 0s 3s forwards}@keyframes avro-motion-reveal{to{visibility:visible}}</style>\n";
-		echo "<noscript><style>[data-avro-fouc]{visibility:visible!important}</style></noscript>\n";
+		$parent = isset( $element->element ) && is_array( $element->element ) ? ( $element->element['parent'] ?? 0 ) : 0;
+
+		if ( ! empty( $parent ) ) {
+			return $html;
+		}
+
+		$guard_at  = strpos( $html, self::GUARD_ID );
+		$hidden_at = strpos( $html, self::ATTR_HIDE );
+
+		// Already printed earlier in the page, or a nested guard precedes the first hidden element.
+		if ( ( false === $guard_at && $this->guard_printed ) || ( false !== $guard_at && $guard_at < $hidden_at ) ) {
+			return $html;
+		}
+
+		$this->guard_printed = true;
+
+		return self::guard_css() . $html;
+	}
+
+	/**
+	 * The guard: hide pre-hidden elements until the engine built them, with a
+	 * CSS-only 3s safety reveal and a noscript fallback.
+	 *
+	 * @return string
+	 */
+	private static function guard_css() {
+		return '<style id="' . self::GUARD_ID . '">[data-avro-fouc]{visibility:hidden;animation:avro-motion-reveal 0s 3s forwards}@keyframes avro-motion-reveal{to{visibility:visible}}</style>'
+			. '<noscript><style>[data-avro-fouc]{visibility:visible!important}</style></noscript>';
 	}
 
 	/**

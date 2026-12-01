@@ -134,7 +134,7 @@ class Avro_GSAP_Settings {
 			],
 			'prevent_flash'  => [
 				__( 'Prevent flash of content', 'avro-gsap' ),
-				__( 'Elements that animate in from hidden are kept invisible until GSAP is ready (with a 3s safety fallback).', 'avro-gsap' ),
+				__( 'Elements that animate in from hidden are kept invisible until GSAP is ready (with a 3s safety fallback). The small CSS for this is only added to pages that have such animations.', 'avro-gsap' ),
 			],
 			'load_gsap'      => [
 				__( 'Load bundled GSAP', 'avro-gsap' ),
