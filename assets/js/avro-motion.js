@@ -1414,6 +1414,18 @@
 		pause: control('pause'),
 		reverse: control('reverse'),
 		restart: control('restart'),
+		/** Play if at the start or reversed, otherwise reverse (for buttons). */
+		toggle: function (idOrEl) {
+			var b = find(idOrEl);
+			if (b && b.tl) {
+				if (b.tl.progress() === 0 || b.tl.reversed()) {
+					b.tl.play();
+				} else {
+					b.tl.reverse();
+				}
+			}
+			return b ? b.tl : null;
+		},
 		refresh: function () {
 			if (root.ScrollTrigger) {
 				root.ScrollTrigger.refresh();

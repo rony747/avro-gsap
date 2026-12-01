@@ -325,7 +325,8 @@
 }
 
 /* Fields */
-#avro-motion-panel .am-grid {
+#avro-motion-panel .am-grid,
+.am-modal-overlay .am-grid {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
 	gap: 10px;
@@ -351,7 +352,8 @@
 	min-height: var(--am-h);
 }
 
-#avro-motion-panel .am-label {
+#avro-motion-panel .am-label,
+.am-modal-overlay .am-label {
 	color: var(--builder-color-description);
 	font-size: 11px;
 	white-space: nowrap;
@@ -368,6 +370,7 @@
 #avro-motion-panel .am-input,
 .am-modal-overlay .am-input,
 #avro-motion-panel .am-select,
+.am-modal-overlay .am-select,
 #avro-motion-panel .am-textarea,
 .am-modal-overlay .am-textarea {
 	width: 100%;
@@ -391,7 +394,8 @@
 
 #avro-motion-panel .am-input:focus,
 .am-modal-overlay .am-input:focus,
-#avro-motion-panel .am-select:focus,
+#avro-motion-panel .am-select,
+.am-modal-overlay .am-select:focus,
 #avro-motion-panel .am-textarea:focus,
 .am-modal-overlay .am-textarea:focus {
 	border-color: var(--builder-border-color-focus, var(--builder-color-accent));
@@ -1147,7 +1151,8 @@
 	height: 17px;
 }
 
-#avro-motion-panel .am-grid {
+#avro-motion-panel .am-grid,
+.am-modal-overlay .am-grid {
 	gap: 8px;
 }
 
@@ -1709,4 +1714,51 @@
 	flex-basis: 100%;
 	font-size: 11px;
 	opacity: .7;
+}
+
+/* ---------------------------------------------------------------- */
+/* Linked Bricks Interactions                                         */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-links {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0 0 10px;
+	padding: 8px 10px;
+	border-radius: var(--am-radius);
+	background: var(--builder-bg-3);
+}
+
+#avro-motion-panel .am-links > small {
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: .04em;
+	opacity: .6;
+}
+
+#avro-motion-panel .am-link-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 12px;
+}
+
+#avro-motion-panel .am-link-row > span {
+	flex: 1;
+}
+
+.am-modal-overlay .am-check-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 10px;
+	font-size: 12px;
+}
+
+.am-modal-overlay .am-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 10px;
 }

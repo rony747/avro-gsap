@@ -1454,6 +1454,146 @@
 	}
 
 	/* ================================================================== */
+	/* Bricks Interactions: play this animation from another element       */
+	/* ================================================================== */
+
+	var LINK_METHODS = [['restart', 'Replay from the start'], ['play', 'Play'], ['toggle', 'Toggle (play / reverse)'], ['reverse', 'Reverse']];
+	var LINK_TRIGGERS = [['click', 'Click'], ['mouseenter', 'Mouse enter (hover)'], ['enterView', 'Enter viewport']];
+
+	function rid() {
+		return Math.random().toString(36).slice(2, 8);
+	}
+
+	/** The DOM id the engine registers the element under. */
+	function domId(el) {
+		var cssId = el && el.settings && el.settings._cssId;
+		return cssId ? String(cssId) : 'brxe-' + el.id;
+	}
+
+	/** Interactions on any element that control the given element's animation. */
+	function linkedInteractions(target) {
+		var want = domId(target);
+		var out = [];
+		allElements().forEach(function (el) {
+			var list = el.settings && Array.isArray(el.settings._interactions) ? el.settings._interactions : [];
+			list.forEach(function (it) {
+				var m = it && it.action === 'javascript' && /^AvroMotion\.(play|restart|reverse|toggle|pause)$/.exec(it.jsFunction || '');
+				var args = it && Array.isArray(it.jsFunctionArgs) ? it.jsFunctionArgs : [];
+				if (m && args.some(function (a) {
+					return a && a.jsFunctionArg === want;
+				})) {
+					out.push({ source: el, item: it, method: m[1] });
+				}
+			});
+		});
+		return out;
+	}
+
+	function removeLinked(link) {
+		var list = link.source.settings._interactions || [];
+		link.source.settings._interactions = list.filter(function (it) {
+			return it !== link.item && it.id !== link.item.id;
+		});
+	}
+
+	function linkedList() {
+		var el = activeElement();
+		var links = el ? linkedInteractions(el) : [];
+		if (!links.length) {
+			return null;
+		}
+		var trig = {};
+		LINK_TRIGGERS.forEach(function (t) {
+			trig[t[0]] = t[1].replace(/ \(.*\)$/, '').toLowerCase();
+		});
+		return h('div', { class: 'am-links' },
+			h('small', { text: 'Played by Bricks Interactions' }),
+			links.map(function (l) {
+				return h('div', { class: 'am-link-row' },
+					icon('click'),
+					h('span', { text: elementLabel(l.source) + ': ' + (trig[l.item.trigger] || l.item.trigger) + ' → ' + l.method }),
+					btn('', function () {
+						removeLinked(l);
+						render();
+						toast('Interaction removed from ' + elementLabel(l.source));
+					}, { icon: 'trash', title: 'Remove this interaction', cls: 'am-danger' })
+				);
+			})
+		);
+	}
+
+	function linkFromElement() {
+		var target = activeElement();
+		if (!target || !cfg) {
+			return toast('Create an animation first');
+		}
+		var all = allElements().filter(function (el) {
+			return el.id !== target.id;
+		});
+		var isButton = function (el) {
+			return /^(button|text-link|link|icon|image)$/.test(el.name || '');
+		};
+		var options = [
+			{ group: 'Buttons & links', items: all.filter(isButton).map(function (el) {
+				return [el.id, elementLabel(el)];
+			}) },
+			{ group: 'Other elements', items: all.filter(function (el) {
+				return !isButton(el);
+			}).map(function (el) {
+				return [el.id, elementLabel(el)];
+			}) }
+		].filter(function (g) {
+			return g.items.length;
+		});
+		if (!options.length) {
+			return toast('No other elements on this page');
+		}
+
+		var choice = { source: options[0].items[0][0], trigger: 'click', method: 'restart', manual: cfg.trigger === 'load' || cfg.trigger === 'scroll' };
+		var close = modal('Play from another element', [
+			note('Adds a Bricks Interaction (JavaScript action) to the chosen element. You can see and edit it in that element\'s Interactions panel.'),
+			field('Element', select(options, bindObj(choice, 'source'), { rerender: false }), { full: true }),
+			grid(
+				field('When', select(LINK_TRIGGERS, bindObj(choice, 'trigger'), { rerender: false })),
+				field('Do', select(LINK_METHODS, bindObj(choice, 'method'), { rerender: false }))
+			),
+			cfg.trigger === 'load' || cfg.trigger === 'scroll' ? h('label', { class: 'am-check-row' },
+				h('input', { type: 'checkbox', checked: true, on: { change: function (e) {
+					choice.manual = e.target.checked;
+				} } }),
+				h('span', { text: 'Don\'t play by itself (set this animation\'s trigger to JS)' })
+			) : null
+		], function () {
+			return [btn('Add interaction', function () {
+				var source = allElements().filter(function (el) {
+					return el.id === choice.source;
+				})[0];
+				if (!source) {
+					return;
+				}
+				if (!source.settings || Array.isArray(source.settings)) {
+					source.settings = {};
+				}
+				var item = {
+					id: rid(),
+					trigger: choice.trigger,
+					action: 'javascript',
+					target: 'self',
+					jsFunction: 'AvroMotion.' + choice.method,
+					jsFunctionArgs: [{ id: rid(), jsFunctionArg: domId(target) }]
+				};
+				source.settings._interactions = (Array.isArray(source.settings._interactions) ? source.settings._interactions : []).concat([item]);
+				if (choice.manual) {
+					cfg.trigger = 'manual';
+				}
+				close();
+				commit(true, true);
+				toast(elementLabel(source) + ' now ' + (choice.method === 'restart' ? 'replays' : choice.method + 's') + ' this animation');
+			}, { icon: 'plus', cls: 'am-btn-primary' })];
+		});
+	}
+
+	/* ================================================================== */
 	/* Preview context: device (builder breakpoint) and reduced motion     */
 	/* ================================================================== */
 
@@ -2217,6 +2357,7 @@
 				item('Generate GSAP code', 'code', showCode),
 				item('Export / Import JSON', 'upload', showExport),
 				item('Save to library', 'library', saveToLibrary),
+				!editClass ? item('Play from another element…', 'click', linkFromElement) : null,
 				!editClass && CLS.canEdit && elementClassIds(activeElement()).length ? item('Share with class…', 'layers', shareWithClass) : null,
 				editClass ? item('Remove class animation', 'trash', removeClassAnimation, { cls: 'am-danger' }) : null,
 				h('div', { class: 'am-menu-sep' }),
@@ -3017,7 +3158,7 @@
 					['restart', 'Replay on every click']
 				], bindObj(o, 'mode')), { full: true }));
 			} else if (cfg.trigger === 'manual') {
-				nodes.push(note('Played from code (JS trigger). Switch to Advanced to change it.'));
+				nodes.push(note('Played by a Bricks Interaction or code (JS trigger). Add one with ⋯ → Play from another element.'));
 			}
 
 			var hasMain = (cfg.from || []).some(function (r) {
@@ -3079,6 +3220,7 @@
 		if (cfg) {
 			mount.appendChild(previewBar());
 			mount.appendChild(checksBox());
+			append(mount, editClass ? null : linkedList());
 		}
 
 		if (!cfg && inherited && !editClass) {
