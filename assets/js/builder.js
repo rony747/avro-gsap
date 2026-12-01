@@ -1769,7 +1769,7 @@
 	/* ================================================================== */
 
 	function headerCard() {
-		var on = !!(cfg && cfg.on);
+		var on = cfg ? !!cfg.on : !!(inherited && !editClass);
 
 		var bar = h('div', { class: 'am-header' + (on ? ' is-on' : '') },
 			icon('bolt', 'am-brand'),
@@ -1779,6 +1779,11 @@
 					return on;
 				},
 				set: function (v) {
+					if (!cfg && inherited && classMap[inherited.id]) {
+						// Following a class: switching off = own copy turned off here.
+						cfg = normalize(clone(classMap[inherited.id]));
+						inherited = null;
+					}
 					if (!cfg) {
 						cfg = defaults();
 					}
