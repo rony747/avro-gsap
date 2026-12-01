@@ -1448,6 +1448,133 @@
 	}
 
 	/* ================================================================== */
+	/* Page overview: every animation on the page                          */
+	/* ================================================================== */
+
+	var TRIGGER_LABELS = { load: 'Load', scroll: 'Scroll', hover: 'Hover', click: 'Click', manual: 'JS' };
+
+	function pageAnimations() {
+		var out = [];
+		allElements().forEach(function (el) {
+			var st = el.settings && !Array.isArray(el.settings) ? el.settings : {};
+			var own = st[KEY] && typeof st[KEY] === 'object' ? st[KEY] : null;
+			var cls = own ? null : classAnimationFor(el);
+			if (!own && !cls) {
+				return;
+			}
+			var c = normalize(clone(own || classMap[cls.id]));
+			out.push({ el: el, cfg: c, own: !!own, cls: cls, on: own ? !!own.on : true });
+		});
+		return out;
+	}
+
+	function selectElement(id) {
+		var s = bState();
+		if (!s) {
+			return;
+		}
+		s.activeId = id;
+		s.activePanel = 'element';
+		s.scrollToElementId = id;
+	}
+
+	function previewOnCanvas(id, c) {
+		var w = canvasWin();
+		var el = canvasEl(id);
+		if (!w || !w.AvroMotion || !el) {
+			return toast('Element not visible in the canvas');
+		}
+		stopPreview();
+		previewHandle = w.AvroMotion.preview(el, forEngine(c), {});
+	}
+
+	function pageOverview() {
+		var query = '';
+		var list = h('div', { class: 'am-ov-list' });
+		var stats = h('div', { class: 'am-ov-stats' });
+		var closeModal = null;
+
+		var draw = function () {
+			var all = pageAnimations();
+			var q = query.toLowerCase();
+			var rowsOut = all.filter(function (a) {
+				var hay = [elementLabel(a.el), summarize(a.cfg), a.cls ? a.cls.name : '', a.cfg.preset ? presetLabel(a.cfg.preset) : '', TRIGGER_LABELS[a.cfg.trigger] || ''].join(' ');
+				return !q || hay.toLowerCase().indexOf(q) > -1;
+			});
+			var off = all.filter(function (a) {
+				return !a.on;
+			}).length;
+			var viaClass = all.filter(function (a) {
+				return !a.own;
+			}).length;
+
+			stats.textContent = all.length + ' animation' + (all.length === 1 ? '' : 's') + (off ? ' · ' + off + ' off' : '') + (viaClass ? ' · ' + viaClass + ' from classes' : '');
+			list.innerHTML = '';
+
+			if (!rowsOut.length) {
+				list.appendChild(note(all.length ? 'No match.' : 'No animations on this page yet.'));
+				return;
+			}
+
+			rowsOut.forEach(function (a) {
+				var id = a.el.id;
+				list.appendChild(h('div', { class: 'am-ov-row' + (a.on ? '' : ' is-off') + (id === elId ? ' is-current' : ''), 'data-id': id },
+					a.own ? h('button', {
+						type: 'button',
+						class: 'am-toggle' + (a.on ? ' on' : ''),
+						'aria-pressed': a.on ? 'true' : 'false',
+						title: a.on ? 'Turn off' : 'Turn on',
+						on: {
+							click: function () {
+								// Only this row's element; reactive so Bricks tracks it (undo, unsaved).
+								a.el.settings[KEY].on = !a.on;
+								decorateStructure();
+								draw();
+							}
+						}
+					}, h('span', { class: 'am-toggle-knob' })) : h('span', { class: 'am-ov-class-dot', title: 'From class .' + a.cls.name }, icon('layers')),
+					h('button', {
+						type: 'button',
+						class: 'am-ov-main',
+						title: 'Select this element',
+						on: {
+							click: function () {
+								selectElement(id);
+								if (closeModal) {
+									closeModal();
+								}
+							}
+						}
+					},
+					h('strong', { text: elementLabel(a.el) }),
+					h('small', { text: summarize(a.cfg) })
+					),
+					h('span', { class: 'am-badge', text: TRIGGER_LABELS[a.cfg.trigger] || a.cfg.trigger }),
+					a.cls ? h('span', { class: 'am-badge am-ov-cls', text: '.' + a.cls.name }) : null,
+					btn('', function () {
+						previewOnCanvas(id, a.cfg);
+					}, { icon: 'play', title: 'Preview in canvas' })
+				));
+			});
+		};
+
+		var search = h('input', {
+			type: 'search',
+			class: 'am-input',
+			placeholder: 'Filter by name, property or class…',
+			on: {
+				input: function () {
+					query = search.value;
+					draw();
+				}
+			}
+		});
+
+		draw();
+		closeModal = modal('Animations on this page', [h('div', { class: 'am-ov-top' }, stats, search), list]);
+	}
+
+	/* ================================================================== */
 	/* Recipes: multi-element timelines built from the selected element    */
 	/* ================================================================== */
 
@@ -1854,6 +1981,8 @@
 		};
 
 		var items = [
+			item('All animations on this page…', 'inspect', pageOverview),
+			h('div', { class: 'am-menu-sep' }),
 			item('Auto preview on change', 'play', function () {
 				ui.auto = !ui.auto;
 				saveUI();
@@ -2556,7 +2685,8 @@
 					byProp[r.p] = {};
 					order.push(r.p);
 				}
-				byProp[r.p][side] = String(r.v === undefined ? '' : r.v);
+				var v = String(r.v === undefined ? '' : r.v);
+				byProp[r.p][side] = v === '{text}' || (v === '' && (r.p === 'text' || r.p === 'scrambleText')) ? 'its own text' : v;
 			});
 		};
 		add(c.from, 'from');
