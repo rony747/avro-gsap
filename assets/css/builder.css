@@ -1653,3 +1653,60 @@
 	color: #fde68a;
 	background: rgba(251, 191, 36, .12);
 }
+
+/* ---------------------------------------------------------------- */
+/* Preview bar: device + reduced motion                               */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-preview-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 10px;
+}
+
+#avro-motion-panel .am-pv-label {
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: .04em;
+	opacity: .6;
+}
+
+#avro-motion-panel .am-pv-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 24px;
+	padding: 0 8px;
+	border: 1px solid transparent;
+	border-radius: 999px;
+	background: var(--builder-bg-3);
+	font-size: 11px;
+	color: inherit;
+}
+
+#avro-motion-panel .am-pv-chip svg {
+	width: 13px;
+	height: 13px;
+}
+
+#avro-motion-panel .am-pv-chip.is-off {
+	color: #fca5a5;
+}
+
+#avro-motion-panel .am-pv-toggle {
+	cursor: pointer;
+	opacity: .75;
+}
+
+#avro-motion-panel .am-pv-toggle.active {
+	border-color: var(--builder-color-accent, #ffd64f);
+	opacity: 1;
+}
+
+#avro-motion-panel .am-pv-note {
+	flex-basis: 100%;
+	font-size: 11px;
+	opacity: .7;
+}

@@ -544,6 +544,12 @@
 			return null;
 		}
 
+		var blocked = previewBlocker();
+		if (blocked) {
+			toast(blocked);
+			return null;
+		}
+
 		var w = canvasWin();
 		var el = canvasEl(elId);
 
@@ -1445,6 +1451,78 @@
 
 		commit(true, true);
 		preview();
+	}
+
+	/* ================================================================== */
+	/* Preview context: device (builder breakpoint) and reduced motion     */
+	/* ================================================================== */
+
+	function runtimeData() {
+		return B.runtime || {};
+	}
+
+	/** Builder's active breakpoint: { key, label }. */
+	function currentBreakpoint() {
+		var s = bState() || {};
+		var b = s.breakpointActive;
+		var key = typeof b === 'string' ? b : b && b.key ? b.key : '';
+		var bps = runtimeData().bps || [];
+		var found = bps.filter(function (x) {
+			return x.key === key;
+		})[0];
+		if (!key && bps.length) {
+			found = bps.slice().sort(function (a, z) {
+				return z.width - a.width;
+			})[0];
+			key = found.key;
+		}
+		return { key: key || 'desktop', label: found ? found.label || found.key : 'Desktop' };
+	}
+
+	function offOnCurrentBreakpoint() {
+		var bp = currentBreakpoint();
+		return !!(cfg && cfg.resp && Array.isArray(cfg.resp.off) && cfg.resp.off.indexOf(bp.key) > -1);
+	}
+
+	/**
+	 * What a preview should do in the current context.
+	 *
+	 * @return {string} '' to play, or a message explaining why it stays static.
+	 */
+	function previewBlocker() {
+		if (offOnCurrentBreakpoint()) {
+			return 'Off on ' + currentBreakpoint().label + ': this element stays static here (Advanced → Responsive).';
+		}
+		if (ui.reducedPreview && runtimeData().reducedMotion) {
+			return 'Reduced motion: these visitors see the static layout, no animation.';
+		}
+		return '';
+	}
+
+	function previewBar() {
+		var bp = currentBreakpoint();
+		var off = offOnCurrentBreakpoint();
+		var touch = cfg && cfg.trigger === 'hover';
+		return h('div', { class: 'am-preview-bar' },
+			h('span', { class: 'am-pv-label', text: 'Preview' }),
+			h('span', { class: 'am-pv-chip' + (off ? ' is-off' : ''), title: 'Change the device with the Bricks breakpoint switcher' }, icon('device'), h('span', { text: bp.label + (off ? ' (off)' : '') })),
+			h('button', {
+				type: 'button',
+				class: 'am-pv-chip am-pv-toggle' + (ui.reducedPreview ? ' active' : ''),
+				title: 'Preview what visitors with "reduce motion" turned on see',
+				on: {
+					click: function () {
+						ui.reducedPreview = !ui.reducedPreview;
+						saveUI();
+						render();
+						if (ui.reducedPreview && !runtimeData().reducedMotion) {
+							toast('Site setting "Respect reduced motion" is off: these visitors still see the animation.');
+						}
+					}
+				}
+			}, icon(ui.reducedPreview ? 'eyeOff' : 'eye'), h('span', { text: 'Reduced motion' })),
+			touch ? h('small', { class: 'am-pv-note', text: 'On touch screens visitors tap to play / reverse hover animations.' }) : null
+		);
 	}
 
 	/* ================================================================== */
@@ -2999,6 +3077,7 @@
 		mount.appendChild(modeSwitch());
 
 		if (cfg) {
+			mount.appendChild(previewBar());
 			mount.appendChild(checksBox());
 		}
 
@@ -3721,6 +3800,17 @@
 		g.$_watch(function () {
 			return s.activeElement ? s.activeElement.id : null;
 		}, onElementChange);
+
+		// Builder device (breakpoint) switch: update the preview bar.
+		g.$_watch(function () {
+			var b = s.breakpointActive;
+			return typeof b === 'string' ? b : b && b.key ? b.key : '';
+		}, function () {
+			if (active && mount && document.contains(mount)) {
+				stopPreview();
+				render();
+			}
+		});
 
 		// External changes (undo/redo, paste) of our setting.
 		g.$_watch(function () {
