@@ -428,6 +428,9 @@
 	var saveTimer = null;
 	var autoTimer = null;
 	var lastWritten = null;
+	var liveMatchers = [];
+	// Targets the user switched to "CSS selector…": always show the text input.
+	var freeTextTargets = typeof WeakSet === 'function' ? new WeakSet() : { has: function () { return false; }, add: function () {}, delete: function () {} };
 
 	function loadUI() {
 		var d = { open: { presets: true, type: true, from: true, to: true, timing: true, trigger: true, target: false, stagger: false, adv: false, tl: true, resp: false, inspect: false }, cat: 'entrance', auto: true, zoom: 1, step: -1, mode: 'simple' };
@@ -1140,6 +1143,74 @@
 	/* ================================================================== */
 
 	/** Number of targets a tween would hit in the canvas (for stagger). */
+	/**
+	 * Where a selector matches in the canvas, resolved exactly like the
+	 * engine: scope 'inside' | 'page' | 'auto' (inside first, then page).
+	 *
+	 * @return {{count: number, where: string, invalid: boolean, ready: boolean}}
+	 */
+	function selectorMatches(selector, scope) {
+		var el = canvasEl(elId);
+		var out = { count: 0, where: 'none', invalid: false, ready: !!el };
+
+		selector = String(selector || '').trim();
+		if (!el || !selector) {
+			return out;
+		}
+
+		try {
+			var doc = el.ownerDocument;
+			var inside = scope === 'page' ? 0 : el.querySelectorAll(selector).length;
+			if (inside || scope === 'inside') {
+				out.count = inside;
+				out.where = inside ? 'inside' : 'none';
+			} else {
+				out.count = doc.querySelectorAll(selector).length;
+				out.where = out.count ? 'page' : 'none';
+			}
+		} catch (e) {
+			out.invalid = true;
+		}
+		return out;
+	}
+
+	/** Live "N found" badge for a selector input; updates while typing. */
+	function matchBadge(getSelector, getScope, o) {
+		o = o || {};
+		var badge = h('div', { class: 'am-match' });
+		var update = function () {
+			var m = selectorMatches(getSelector(), getScope());
+			var text = '';
+			var cls = '';
+			if (!String(getSelector() || '').trim() || !m.ready) {
+				badge.style.display = 'none';
+				return;
+			}
+			badge.style.display = '';
+			if (m.invalid) {
+				text = 'Invalid selector';
+				cls = 'bad';
+			} else if (!m.count) {
+				text = o.trigger ? '0 found: this element is used instead' : (getScope() === 'inside' ? '0 found inside this element' : '0 found: nothing will animate');
+				cls = 'bad';
+			} else if (o.trigger) {
+				text = m.count === 1 ? 'Found' : m.count + ' found (the first one is used)';
+				cls = m.count === 1 ? 'ok' : 'warn';
+			} else if (m.where === 'page' && getScope() !== 'page') {
+				text = 'None inside: ' + m.count + ' on the page will animate';
+				cls = 'warn';
+			} else {
+				text = m.count + (m.count === 1 ? ' element' : ' elements') + ' found' + (m.where === 'page' ? ' on the page' : '');
+				cls = 'ok';
+			}
+			badge.className = 'am-match am-match-' + cls;
+			badge.textContent = text;
+		};
+		liveMatchers.push(update);
+		update();
+		return badge;
+	}
+
 	function canvasTargetCount(target, split) {
 		var el = canvasEl(elId);
 		if (!el) {
@@ -1147,14 +1218,11 @@
 		}
 		var t = target || { type: 'self' };
 		var n = 1;
-		try {
-			if (t.type === 'children') {
-				n = el.children.length;
-			} else if (t.type === 'selector' && t.selector) {
-				n = el.querySelectorAll(t.selector).length || el.ownerDocument.querySelectorAll(t.selector).length;
-			}
-		} catch (e) {
-			n = 1;
+		if (t.type === 'children') {
+			n = el.children.length;
+		} else if (t.type === 'selector' && t.selector) {
+			var m = selectorMatches(t.selector, t.scope || 'auto');
+			n = m.invalid ? 1 : m.count;
 		}
 		if (split && split.on) {
 			var text = (el.textContent || '').trim();
@@ -1595,7 +1663,7 @@
 			options.push({ group: 'Elements inside', items: kids });
 		}
 
-		var current = t.type === 'selector' ? (kids.some(function (k) {
+		var current = t.type === 'selector' ? (!freeTextTargets.has(t) && kids.some(function (k) {
 			return k[0] === 'sel:' + t.selector;
 		}) ? 'sel:' + t.selector : 'selector') : t.type;
 
@@ -1605,11 +1673,14 @@
 			},
 			set: function (v) {
 				if (v.indexOf('sel:') === 0) {
+					freeTextTargets.delete(t);
 					t.type = 'selector';
 					t.selector = v.slice(4);
 				} else {
 					t.type = v;
-					if (v === 'selector' && current.indexOf('sel:') === 0) {
+					if (v === 'selector') {
+						// Keep the picked element's selector, but edit it as text from now on.
+						freeTextTargets.add(t);
 						t.selector = t.selector || '';
 					}
 				}
@@ -1623,6 +1694,11 @@
 		}
 
 		if (t.type === 'selector') {
+			nodes.push(matchBadge(function () {
+				return t.selector;
+			}, function () {
+				return t.scope || 'auto';
+			}));
 			nodes.push(field('Search in', select([
 				['inside', 'Inside this element only'],
 				['page', 'Whole page'],
@@ -1669,6 +1745,11 @@
 		var nodes = [select([['self', 'Self (this element)'], ['parent', 'Parent element'], ['selector', 'CSS selector…']], bindObj(obj, 'el'))];
 		if (obj.el === 'selector') {
 			nodes.push(inputText(bindObj(obj, 'selector'), { mono: true, placeholder: '#section-id' }));
+			nodes.push(matchBadge(function () {
+				return obj.selector;
+			}, function () {
+				return 'page';
+			}, { trigger: true }));
 		}
 		return h('div', { class: 'am-stack' }, nodes);
 	}
@@ -2348,6 +2429,7 @@
 		var scrollTop = scrollParent ? scrollParent.scrollTop : 0;
 
 		mount.innerHTML = '';
+		liveMatchers = [];
 
 		if (!elId) {
 			mount.appendChild(note(watching ? 'Select an element to animate it.' : 'Connecting to the Bricks builder…'));
@@ -2390,6 +2472,10 @@
 		if (!mount || !cfg) {
 			return;
 		}
+
+		liveMatchers.forEach(function (fn) {
+			fn();
+		});
 
 		var tlView = mount.querySelector('.am-tl-view');
 		if (tlView && cfg.tl.on) {

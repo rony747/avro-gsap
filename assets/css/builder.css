@@ -1367,3 +1367,31 @@
 	line-height: 1.45;
 	opacity: .9;
 }
+
+/* ---------------------------------------------------------------- */
+/* Live selector match count                                          */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-match {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	align-self: flex-start;
+	padding: 3px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	line-height: 1.4;
+	background: var(--builder-bg-3);
+}
+
+#avro-motion-panel .am-match::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+#avro-motion-panel .am-match-ok { color: #4ade80; }
+#avro-motion-panel .am-match-warn { color: #fbbf24; }
+#avro-motion-panel .am-match-bad { color: #f87171; }
