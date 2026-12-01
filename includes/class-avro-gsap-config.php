@@ -22,11 +22,6 @@ class Avro_GSAP_Config {
 	const TRIGGERS = [ 'load', 'scroll', 'hover', 'click', 'manual' ];
 
 	/**
-	 * Pseudo properties handled by the engine (not plain CSS/GSAP props).
-	 */
-	const SPECIAL_PROPS = [ 'blur', 'counter', 'text', 'scrambleText', 'drawSVG', 'scrollX', 'marquee' ];
-
-	/**
 	 * Property names that must never reach GSAP. GSAP sets any non-CSS name
 	 * directly as a DOM property (el.href = 'javascript:…', el.innerHTML …),
 	 * which would let builder-only users (no Bricks code execution) store

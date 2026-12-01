@@ -2603,19 +2603,6 @@
 		}
 	}
 
-	function activate() {
-		ensureMount();
-	}
-
-	function deactivate() {
-		active = false;
-		stopPreview();
-	}
-
-	function toArray(list) {
-		return Array.prototype.slice.call(list || []);
-	}
-
 	function onElementChange() {
 		var el = activeElement();
 		var id = el ? el.id : null;
