@@ -18,6 +18,7 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 function avro_gsap_uninstall_site() {
 	delete_option( 'avro_gsap_settings' );
 	delete_option( 'avro_gsap_library' );
+	delete_option( 'avro_gsap_class_motion' );
 }
 
 if ( is_multisite() ) {

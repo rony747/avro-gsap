@@ -58,6 +58,86 @@ class Avro_GSAP_Config {
 		'classname',
 	];
 
+	const MAX_CONFIG_BYTES = 65536;
+
+	/**
+	 * Top-level keys of the editable config shape (see AGENTS.md data model).
+	 */
+	const CONFIG_KEYS = [ 'v', 'on', 'preset', 'method', 'from', 'to', 'duration', 'delay', 'ease', 'target', 'split', 'trigger', 'scroll', 'hover', 'click', 'stagger', 'adv', 'tl', 'resp' ];
+
+	/**
+	 * Allowlist the top-level keys of an editable config and drop unsafe
+	 * property rows (library items / class animations are applied as-is).
+	 *
+	 * @param array $config Decoded config.
+	 * @return array
+	 */
+	public static function clean_editable( $config ) {
+		$config = array_intersect_key( $config, array_flip( self::CONFIG_KEYS ) );
+
+		$clean_rows = function ( $rows ) {
+			if ( ! is_array( $rows ) ) {
+				return [];
+			}
+
+			return array_values(
+				array_filter(
+					$rows,
+					function ( $row ) {
+						return is_array( $row ) && isset( $row['p'] ) && is_string( $row['p'] ) && ! self::is_unsafe_prop( $row['p'] );
+					}
+				)
+			);
+		};
+
+		foreach ( [ 'from', 'to' ] as $side ) {
+			if ( isset( $config[ $side ] ) ) {
+				$config[ $side ] = $clean_rows( $config[ $side ] );
+			}
+		}
+
+		if ( isset( $config['tl']['steps'] ) && is_array( $config['tl']['steps'] ) ) {
+			foreach ( $config['tl']['steps'] as $i => $step ) {
+				if ( ! is_array( $step ) ) {
+					unset( $config['tl']['steps'][ $i ] );
+					continue;
+				}
+
+				foreach ( [ 'from', 'to' ] as $side ) {
+					if ( isset( $step[ $side ] ) ) {
+						$config['tl']['steps'][ $i ][ $side ] = $clean_rows( $step[ $side ] );
+					}
+				}
+			}
+
+			$config['tl']['steps'] = array_values( $config['tl']['steps'] );
+		}
+
+		return $config;
+	}
+
+	/**
+	 * Decode an editable config posted by the builder (library, class
+	 * animations): size-limited JSON, max depth 8, must sanitize to a valid
+	 * animation; returns the cleaned editable shape or null.
+	 *
+	 * @param string $raw JSON string.
+	 * @return array|null
+	 */
+	public static function decode_editable( $raw ) {
+		if ( ! is_string( $raw ) || '' === $raw || strlen( $raw ) > self::MAX_CONFIG_BYTES ) {
+			return null;
+		}
+
+		$config = json_decode( $raw, true, 8 );
+
+		if ( ! is_array( $config ) || ! self::sanitize( $config + [ 'on' => true ] ) ) {
+			return null;
+		}
+
+		return self::clean_editable( $config );
+	}
+
 	/**
 	 * Whether a property name is blocked (event handler or DOM sink).
 	 *
@@ -96,7 +176,10 @@ class Avro_GSAP_Config {
 			return self::sanitize( self::convert_legacy( $settings ) );
 		}
 
-		return null;
+		// No animation of its own: use its first animated global class.
+		$class_config = class_exists( 'Avro_GSAP_Classes' ) ? Avro_GSAP_Classes::config_for_settings( $settings ) : null;
+
+		return $class_config ? self::sanitize( $class_config ) : null;
 	}
 
 	/**

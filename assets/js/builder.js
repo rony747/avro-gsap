@@ -429,6 +429,11 @@
 	var autoTimer = null;
 	var lastWritten = null;
 	var liveMatchers = [];
+	var CLS = B.classes || {};
+	var classMap = CLS.map && !Array.isArray(CLS.map) ? CLS.map : {};
+	var editClass = null; // global class id whose animation is being edited
+	var inherited = null; // { id, name } of the class animating the selected element
+	var classSaveTimer = null;
 	// Targets the user switched to "CSS selector…": always show the text input.
 	var freeTextTargets = typeof WeakSet === 'function' ? new WeakSet() : { has: function () { return false; }, add: function () {}, delete: function () {} };
 
@@ -462,10 +467,18 @@
 		lastWritten = JSON.stringify(raw || null);
 
 		cfg = raw && typeof raw === 'object' ? normalize(clone(raw)) : null;
+		inherited = !cfg && el ? classAnimationFor(el) : null;
 		ui.step = -1;
 	}
 
 	function writeToElement() {
+		if (editClass) {
+			if (cfg) {
+				saveClassAnimation(editClass, cfg);
+			}
+			return;
+		}
+
 		var el = activeElement();
 
 		if (!el || el.id !== elId) {
@@ -1852,6 +1865,8 @@
 				item('Generate GSAP code', 'code', showCode),
 				item('Export / Import JSON', 'upload', showExport),
 				item('Save to library', 'library', saveToLibrary),
+				!editClass && CLS.canEdit && elementClassIds(activeElement()).length ? item('Share with class…', 'layers', shareWithClass) : null,
+				editClass ? item('Remove class animation', 'trash', removeClassAnimation, { cls: 'am-danger' }) : null,
 				h('div', { class: 'am-menu-sep' }),
 				item('Remove animation', 'trash', function () {
 					if (window.confirm('Remove the animation from this element?')) {
@@ -2703,11 +2718,21 @@
 		}
 
 		append(mount, headerCard());
+		if (editClass) {
+			mount.appendChild(classEditBanner());
+		}
 		mount.appendChild(modeSwitch());
+
+		if (!cfg && inherited && !editClass) {
+			mount.appendChild(classCard());
+		}
+
 		mount.appendChild(section('presets', 'Animation Presets', 'wand', presetsSection));
 
 		if (!cfg) {
-			mount.appendChild(emptyState());
+			if (!inherited) {
+				mount.appendChild(emptyState());
+			}
 		} else if (ui.mode !== 'advanced') {
 			append(mount, basicsSection());
 		} else {
@@ -3122,7 +3147,179 @@
 			return false;
 		}
 		var c = st[KEY];
-		return !!(c && typeof c === 'object' && c.on) || !!st.avro_gsap_enable;
+		if (c && typeof c === 'object') {
+			return !!c.on; // own animation (even switched off) wins over classes
+		}
+		return !!st.avro_gsap_enable || !!classAnimationFor(el);
+	}
+
+	/* ---------- Class animations ---------- */
+
+	function globalClassList() {
+		var s = bState() || {};
+		return Array.isArray(s.globalClasses) ? s.globalClasses : [];
+	}
+
+	function className(id) {
+		var c = globalClassList().filter(function (x) {
+			return x.id === id;
+		})[0];
+		return c ? c.name : id;
+	}
+
+	function elementClassIds(el) {
+		var ids = el && el.settings && el.settings._cssGlobalClasses;
+		return Array.isArray(ids) ? ids : [];
+	}
+
+	/** First animated global class of an element: { id, name } or null. */
+	function classAnimationFor(el) {
+		var ids = elementClassIds(el);
+		for (var i = 0; i < ids.length; i++) {
+			var c = classMap[ids[i]];
+			if (c && typeof c === 'object' && c.on) {
+				return { id: ids[i], name: className(ids[i]) };
+			}
+		}
+		return null;
+	}
+
+	function elementsWithClass(id) {
+		return allElements().filter(function (el) {
+			return elementClassIds(el).indexOf(id) > -1;
+		});
+	}
+
+	function classRequest(params) {
+		var body = new FormData();
+		body.append('action', 'avro_motion_class');
+		body.append('nonce', CLS.nonce || '');
+		Object.keys(params).forEach(function (k) {
+			body.append(k, params[k]);
+		});
+		return fetch(B.ajax, { method: 'POST', credentials: 'same-origin', body: body })
+			.then(function (r) {
+				return r.json();
+			})
+			.then(function (res) {
+				if (!res || !res.success) {
+					throw new Error(res && res.data && res.data.message ? res.data.message : 'request failed');
+				}
+				classMap = res.data && !Array.isArray(res.data) ? res.data : {};
+				decorateStructure();
+				return classMap;
+			})
+			.catch(function (e) {
+				toast('Class animation not saved: ' + e.message);
+				throw e;
+			});
+	}
+
+	function saveClassAnimation(id, config) {
+		classMap[id] = clone(config);
+		decorateStructure();
+		clearTimeout(classSaveTimer);
+		classSaveTimer = setTimeout(function () {
+			classRequest({ op: 'save', classId: id, config: JSON.stringify(config) });
+		}, 400);
+	}
+
+	function startClassEdit(id) {
+		stopPreview();
+		editClass = id;
+		cfg = normalize(clone(classMap[id] || defaults()));
+		ui.step = -1;
+		render();
+	}
+
+	function endClassEdit() {
+		clearTimeout(classSaveTimer);
+		if (editClass && cfg) {
+			classRequest({ op: 'save', classId: editClass, config: JSON.stringify(cfg) });
+		}
+		editClass = null;
+		stopPreview();
+		readFromElement();
+		render();
+	}
+
+	/** Element follows a class animation: explain and offer edit / override. */
+	function classCard() {
+		var count = elementsWithClass(inherited.id).length;
+		return h('div', { class: 'am-class-card' },
+			h('div', { class: 'am-class-card-head' }, icon('layers'), h('span', { text: 'Animated by class ' })),
+			h('code', { class: 'am-class-name', text: '.' + inherited.name }),
+			h('p', { text: 'Every element with this class uses the same animation (' + count + ' on this page).' }),
+			h('div', { class: 'am-class-actions' },
+				CLS.canEdit ? btn('Edit class animation', function () {
+					startClassEdit(inherited.id);
+				}, { icon: 'sliders', cls: 'am-btn-primary' }) : null,
+				btn('Override on this element', function () {
+					cfg = normalize(clone(classMap[inherited.id]));
+					inherited = null;
+					commit(true, true);
+					toast('This element now has its own animation');
+				}, { icon: 'copy' }),
+				btn('Turn off here', function () {
+					cfg = normalize(clone(classMap[inherited.id]));
+					cfg.on = false;
+					inherited = null;
+					commit(true, true);
+				}, { icon: 'eyeOff' })
+			)
+		);
+	}
+
+	function classEditBanner() {
+		var count = elementsWithClass(editClass).length;
+		return h('div', { class: 'am-class-banner' },
+			h('div', {},
+				h('strong', { text: 'Editing class animation ' }),
+				h('code', { text: '.' + className(editClass) })
+			),
+			h('small', { text: 'Changes apply to every element with this class, site-wide (' + count + ' on this page). Saved immediately; not part of Bricks undo.' }),
+			btn('Done', endClassEdit, { icon: 'chevron', cls: 'am-btn-primary' })
+		);
+	}
+
+	/** Move this element's animation onto one of its global classes. */
+	function shareWithClass() {
+		var el = activeElement();
+		var ids = elementClassIds(el);
+		if (!cfg || !ids.length) {
+			return toast('Add a global class to this element first');
+		}
+		var close = modal('Share animation with a class', [
+			note('Every element with the class will use this animation. This element then follows the class (its own copy is removed).'),
+			h('div', { class: 'am-class-pick' }, ids.map(function (id) {
+				var n = elementsWithClass(id).length;
+				return btn('.' + className(id) + '  (' + n + ' on this page' + (classMap[id] ? ', replaces its animation' : '') + ')', function () {
+					var shared = clone(cfg);
+					shared.on = true;
+					classRequest({ op: 'save', classId: id, config: JSON.stringify(shared) }).then(function () {
+						cfg = null;
+						writeToElement();
+						readFromElement();
+						render();
+						toast('Shared with .' + className(id));
+					});
+					close();
+				}, { icon: 'layers' });
+			}))
+		]);
+	}
+
+	function removeClassAnimation() {
+		var id = editClass;
+		if (!id || !window.confirm('Remove the animation from class .' + className(id) + ' (all elements with this class)?')) {
+			return;
+		}
+		clearTimeout(classSaveTimer);
+		classRequest({ op: 'delete', classId: id }).then(function () {
+			editClass = null;
+			readFromElement();
+			render();
+		});
 	}
 
 	/**
@@ -3212,6 +3409,13 @@
 		}
 
 		stopPreview();
+		if (editClass) {
+			clearTimeout(classSaveTimer);
+			if (cfg) {
+				classRequest({ op: 'save', classId: editClass, config: JSON.stringify(cfg) });
+			}
+			editClass = null;
+		}
 
 		if (active && mount && document.contains(mount)) {
 			readFromElement();

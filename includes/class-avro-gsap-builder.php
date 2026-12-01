@@ -18,64 +18,6 @@ class Avro_GSAP_Builder {
 
 	const LIBRARY_OPTION = 'avro_gsap_library';
 
-	const MAX_CONFIG_BYTES = 65536;
-
-	/**
-	 * Top-level keys of the editable config shape (see AGENTS.md data model).
-	 */
-	const CONFIG_KEYS = [ 'v', 'on', 'preset', 'method', 'from', 'to', 'duration', 'delay', 'ease', 'target', 'split', 'trigger', 'scroll', 'hover', 'click', 'stagger', 'adv', 'tl', 'resp' ];
-
-	/**
-	 * Allowlist the top-level keys of a library config and drop unsafe
-	 * property rows (the builder applies library items to elements as-is).
-	 *
-	 * @param array $config Decoded config.
-	 * @return array
-	 */
-	private static function clean_config( $config ) {
-		$config = array_intersect_key( $config, array_flip( self::CONFIG_KEYS ) );
-
-		$clean_rows = function ( $rows ) {
-			if ( ! is_array( $rows ) ) {
-				return [];
-			}
-
-			return array_values(
-				array_filter(
-					$rows,
-					function ( $row ) {
-						return is_array( $row ) && isset( $row['p'] ) && is_string( $row['p'] ) && ! Avro_GSAP_Config::is_unsafe_prop( $row['p'] );
-					}
-				)
-			);
-		};
-
-		foreach ( [ 'from', 'to' ] as $side ) {
-			if ( isset( $config[ $side ] ) ) {
-				$config[ $side ] = $clean_rows( $config[ $side ] );
-			}
-		}
-
-		if ( isset( $config['tl']['steps'] ) && is_array( $config['tl']['steps'] ) ) {
-			foreach ( $config['tl']['steps'] as $i => $step ) {
-				if ( ! is_array( $step ) ) {
-					unset( $config['tl']['steps'][ $i ] );
-					continue;
-				}
-
-				foreach ( [ 'from', 'to' ] as $side ) {
-					if ( isset( $step[ $side ] ) ) {
-						$config['tl']['steps'][ $i ][ $side ] = $clean_rows( $step[ $side ] );
-					}
-				}
-			}
-
-			$config['tl']['steps'] = array_values( $config['tl']['steps'] );
-		}
-
-		return $config;
-	}
-
 	/**
 	 * Singleton instance.
 	 *
@@ -151,6 +93,11 @@ class Avro_GSAP_Builder {
 					'tested'  => AVRO_GSAP_TESTED_BRICKS,
 					'runtime' => Avro_GSAP_Assets::runtime_data(),
 					'library' => self::get_library(),
+					'classes' => [
+						'map'     => Avro_GSAP_Classes::get_map(),
+						'nonce'   => wp_create_nonce( 'avro_motion_class' ),
+						'canEdit' => Avro_GSAP_Classes::current_user_can_edit(),
+					],
 				]
 			) . ';',
 			'before'
@@ -208,18 +155,16 @@ class Avro_GSAP_Builder {
 			$raw  = isset( $_POST['config'] ) && is_string( $_POST['config'] ) ? wp_unslash( $_POST['config'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON: size-limited, decoded and rebuilt from an allowlist below.
 
 			// Bounded payload + name (the option is autoloaded into every builder session).
-			if ( '' === $name || strlen( $name ) > 100 || '' === $raw || strlen( $raw ) > self::MAX_CONFIG_BYTES ) {
+			if ( '' === $name || strlen( $name ) > 100 || '' === $raw || strlen( $raw ) > Avro_GSAP_Config::MAX_CONFIG_BYTES ) {
 				wp_send_json_error( [ 'message' => 'invalid' ], 400 );
 			}
 
-			$config = json_decode( $raw, true, 8 );
+			// Size-limited JSON, valid animation, known keys only, unsafe rows removed.
+			$config = Avro_GSAP_Config::decode_editable( $raw );
 
-			if ( ! is_array( $config ) || ! Avro_GSAP_Config::sanitize( $config + [ 'on' => true ] ) ) {
+			if ( null === $config ) {
 				wp_send_json_error( [ 'message' => 'invalid' ], 400 );
 			}
-
-			// Store only known top-level keys, with unsafe property rows removed.
-			$config = self::clean_config( $config );
 
 			$lib = array_values(
 				array_filter(

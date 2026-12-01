@@ -1482,3 +1482,56 @@
 	opacity: .7;
 	font-size: 11px;
 }
+
+/* ---------------------------------------------------------------- */
+/* Class animations                                                   */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-class-card,
+#avro-motion-panel .am-class-banner {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 0 0 10px;
+	padding: 12px;
+	border: 1px solid color-mix(in srgb, var(--builder-color-accent, #ffd64f) 50%, transparent);
+	border-radius: var(--am-radius);
+	background: color-mix(in srgb, var(--builder-color-accent, #ffd64f) 8%, var(--builder-bg-2, transparent));
+	line-height: 1.45;
+}
+
+#avro-motion-panel .am-class-card-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+}
+
+#avro-motion-panel .am-class-card p,
+#avro-motion-panel .am-class-banner small {
+	margin: 0;
+	font-size: 12px;
+	opacity: .85;
+}
+
+#avro-motion-panel .am-class-name,
+#avro-motion-panel .am-class-banner code {
+	font-size: 12px;
+	padding: 2px 6px;
+	border-radius: 4px;
+	background: var(--builder-bg-3);
+}
+
+#avro-motion-panel .am-class-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.am-modal-overlay .am-class-pick {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 10px;
+}

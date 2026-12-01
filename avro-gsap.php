@@ -35,6 +35,7 @@ define( 'AVRO_GSAP_URL', plugin_dir_url( __FILE__ ) );
 define( 'AVRO_GSAP_SETTING', 'avro_motion' );
 
 require_once AVRO_GSAP_PATH . 'includes/class-avro-gsap-config.php';
+require_once AVRO_GSAP_PATH . 'includes/class-avro-gsap-classes.php';
 require_once AVRO_GSAP_PATH . 'includes/class-avro-gsap-controls.php';
 require_once AVRO_GSAP_PATH . 'includes/class-avro-gsap-settings.php';
 require_once AVRO_GSAP_PATH . 'includes/class-avro-gsap-assets.php';
@@ -94,6 +95,7 @@ final class Avro_GSAP {
 		Avro_GSAP_Assets::instance();
 		Avro_GSAP_Frontend::instance();
 		Avro_GSAP_Builder::instance();
+		Avro_GSAP_Classes::instance();
 	}
 
 	/**
