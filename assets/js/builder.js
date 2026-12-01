@@ -430,7 +430,7 @@
 	var lastWritten = null;
 
 	function loadUI() {
-		var d = { open: { presets: true, type: true, from: true, to: true, timing: true, trigger: true, target: false, stagger: false, adv: false, tl: true, resp: false, inspect: false }, cat: 'entrance', auto: true, zoom: 1, step: -1 };
+		var d = { open: { presets: true, type: true, from: true, to: true, timing: true, trigger: true, target: false, stagger: false, adv: false, tl: true, resp: false, inspect: false }, cat: 'entrance', auto: true, zoom: 1, step: -1, mode: 'simple' };
 		try {
 			var s = JSON.parse(localStorage.getItem(STORE) || '{}');
 			for (var k in s) {
@@ -2150,6 +2150,192 @@
 	}
 
 	/* ================================================================== */
+	/* Simple mode                                                         */
+	/* ================================================================== */
+
+	function setMode(mode) {
+		ui.mode = mode;
+		saveUI();
+		render();
+	}
+
+	/** Simple | Advanced switch (UI only: never changes the animation). */
+	function modeSwitch() {
+		var mode = ui.mode === 'advanced' ? 'advanced' : 'simple';
+		return h('div', { class: 'am-seg am-mode' }, [
+			['simple', 'Simple', 'Preset, trigger and timing only'],
+			['advanced', 'Advanced', 'Every setting: properties, targets, stagger, timeline, responsive…']
+		].map(function (opt) {
+			return h('button', {
+				type: 'button',
+				class: 'am-seg-btn' + (mode === opt[0] ? ' active' : ''),
+				title: opt[2],
+				on: {
+					click: function () {
+						if (mode !== opt[0]) {
+							setMode(opt[0]);
+						}
+					}
+				}
+			}, h('span', { text: opt[1] }));
+		}));
+	}
+
+	/** "Opacity 0 → 1 · Move Y 40 → 0" for the main tween. */
+	function summarize(c) {
+		var label = function (p) {
+			var k = String(p);
+			var map = { x: 'Move X', y: 'Move Y', xPercent: 'Move X %', yPercent: 'Move Y %', rotation: 'Rotate', scale: 'Scale' };
+			return map[k] || (PROP_INDEX[k] ? PROP_INDEX[k].label.replace(/ \(.*\)$/, '') : k);
+		};
+		var byProp = {};
+		var order = [];
+		var add = function (rowsList, side) {
+			(rowsList || []).forEach(function (r) {
+				if (!r || !r.p) {
+					return;
+				}
+				if (!byProp[r.p]) {
+					byProp[r.p] = {};
+					order.push(r.p);
+				}
+				byProp[r.p][side] = String(r.v === undefined ? '' : r.v);
+			});
+		};
+		add(c.from, 'from');
+		add(c.to, 'to');
+
+		var parts = order.map(function (p) {
+			var f = byProp[p].from;
+			var t = byProp[p].to;
+			var useFrom = c.method === 'from' || c.method === 'fromTo';
+			var useTo = c.method === 'to' || c.method === 'fromTo' || c.method === 'set';
+			f = useFrom ? f : undefined;
+			t = useTo ? t : undefined;
+			if (f === undefined && t === undefined) {
+				return null;
+			}
+			if (f !== undefined && t !== undefined) {
+				return label(p) + ' ' + (f || '…') + ' → ' + (t || '…');
+			}
+			return label(p) + (f !== undefined ? ' from ' + (f || '…') : ' to ' + (t || '…'));
+		}).filter(Boolean);
+
+		if (parts.length) {
+			return parts.join(' · ');
+		}
+
+		// Only timeline steps: name what they animate instead.
+		var steps = c.tl && c.tl.on ? c.tl.steps.filter(function (st) {
+			return st && !st.hidden;
+		}) : [];
+		if (steps.length) {
+			var names = steps.slice(0, 4).map(function (st) {
+				return st.label || targetLabel(st.target);
+			});
+			return 'Timeline: ' + names.join(' → ') + (steps.length > 4 ? ' → …' : '');
+		}
+
+		return 'No properties yet';
+	}
+
+	/** Settings only editable in Advanced mode that this animation uses. */
+	function advancedInUse(c) {
+		var list = [];
+		if (c.tl && c.tl.on && c.tl.steps.length) {
+			list.push('Timeline (' + c.tl.steps.length + ' step' + (c.tl.steps.length > 1 ? 's' : '') + ')');
+		}
+		if (c.split && c.split.on) {
+			list.push('Split text (' + c.split.type + ')');
+		}
+		if (c.stagger && c.stagger.on) {
+			list.push('Stagger');
+		}
+		if (c.target && c.target.type !== 'self') {
+			list.push('Target: ' + (c.target.type === 'children' ? 'children' : c.target.selector || 'selector'));
+		}
+		if (c.trigger === 'scroll' && c.scroll) {
+			if (c.scroll.scrub) {
+				list.push('Scrub');
+			}
+			if (c.scroll.pin) {
+				list.push('Pin');
+			}
+			if (c.scroll.el && c.scroll.el !== 'self') {
+				list.push('Custom scroll trigger element');
+			}
+			if (c.scroll.markers) {
+				list.push('Markers');
+			}
+		}
+		var a = c.adv || {};
+		if (a.repeat || a.yoyo || a.origin || a.perspective || a.clearProps) {
+			list.push('Advanced options');
+		}
+		if (c.resp && c.resp.off && c.resp.off.length) {
+			list.push('Off on ' + c.resp.off.length + ' breakpoint' + (c.resp.off.length > 1 ? 's' : ''));
+		}
+		return list;
+	}
+
+	/** Simple mode: one section with what most animations need. */
+	function basicsSection() {
+		ui.open.basics = true;
+
+		return section('basics', 'Basics', 'bolt', function () {
+			var nodes = [
+				h('div', { class: 'am-summary' },
+					h('small', { text: 'Animates' }),
+					h('span', { text: summarize(cfg) })
+				),
+				field('Play when', segmented([
+					['load', 'Load', 'load', 'Play when the page loads'],
+					['scroll', 'Scroll', 'scroll', 'Play when scrolled into view'],
+					['hover', 'Hover', 'hover', 'Play on hover'],
+					['click', 'Click', 'click', 'Play on click']
+				], bindPath('trigger'), { small: true }), { full: true })
+			];
+
+			if (cfg.trigger === 'scroll' && !cfg.scroll.scrub) {
+				nodes.push(field('Scroll behaviour', select([
+					['play none none none', 'Play once'],
+					['play none none reverse', 'Play, reverse when scrolling back up'],
+					['restart none none reverse', 'Replay every time it enters']
+				], bindObj(cfg.scroll, 'actions'), { fallback: 'play none none none' }), { full: true }));
+			} else if (cfg.trigger === 'hover' || cfg.trigger === 'click') {
+				var o = cfg[cfg.trigger];
+				nodes.push(field('Behaviour', select(cfg.trigger === 'hover' ? [
+					['reverse', 'Play on enter, reverse on leave'],
+					['restart', 'Replay on every enter']
+				] : [
+					['toggle', 'Toggle (play / reverse)'],
+					['restart', 'Replay on every click']
+				], bindObj(o, 'mode')), { full: true }));
+			} else if (cfg.trigger === 'manual') {
+				nodes.push(note('Played from code (JS trigger). Switch to Advanced to change it.'));
+			}
+
+			nodes.push(
+				grid(
+					field('Duration', inputNumber(bindPath('duration'), { unit: 's', placeholder: '0.8' })),
+					field('Delay', inputNumber(bindPath('delay'), { unit: 's', placeholder: '0' }))
+				),
+				field('Easing', easeControl(bindPath('ease')), { full: true })
+			);
+
+			var extra = advancedInUse(cfg);
+			nodes.push(h('div', { class: 'am-advanced-hint' },
+				h('span', { text: extra.length ? 'Also uses: ' + extra.join(', ') + '.' : 'Need custom properties, stagger, split text or a timeline?' }),
+				btn(extra.length ? 'Edit in Advanced' : 'Advanced settings', function () {
+					setMode('advanced');
+				}, { icon: 'chevron' })
+			));
+
+			return nodes;
+		});
+	}
+
+	/* ================================================================== */
 	/* Render                                                              */
 	/* ================================================================== */
 
@@ -2169,10 +2355,13 @@
 		}
 
 		append(mount, headerCard());
+		mount.appendChild(modeSwitch());
 		mount.appendChild(section('presets', 'Animation Presets', 'wand', presetsSection));
 
 		if (!cfg) {
 			mount.appendChild(emptyState());
+		} else if (ui.mode !== 'advanced') {
+			append(mount, basicsSection());
 		} else {
 			[
 				typeSection(),

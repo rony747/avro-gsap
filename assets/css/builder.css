@@ -1328,3 +1328,42 @@
 #bricks-structure li[data-avro-anim-in] > .structure-item .title::after {
 	opacity: 0.35;
 }
+
+/* ---------------------------------------------------------------- */
+/* Simple / Advanced                                                  */
+/* ---------------------------------------------------------------- */
+
+#avro-motion-panel .am-mode {
+	margin: 0 0 10px;
+}
+
+#avro-motion-panel .am-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	margin-bottom: 12px;
+	padding: 8px 10px;
+	border-radius: var(--am-radius);
+	background: var(--builder-bg-3);
+	line-height: 1.4;
+}
+
+#avro-motion-panel .am-summary small {
+	opacity: .6;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: .04em;
+}
+
+#avro-motion-panel .am-advanced-hint {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--builder-border-color, rgba(255, 255, 255, .08));
+	font-size: 12px;
+	line-height: 1.45;
+	opacity: .9;
+}
