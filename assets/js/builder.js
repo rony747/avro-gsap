@@ -284,6 +284,8 @@
 
 	var ICONS = {
 		bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+		dockBottom: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/>',
+		dockLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
 		arrowUp: '<path d="M12 19V5M5 12l7-7 7 7"/>',
 		arrowDown: '<path d="M12 5v14M5 12l7 7 7-7"/>',
 		arrowLeft: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
@@ -438,7 +440,7 @@
 	var freeTextTargets = typeof WeakSet === 'function' ? new WeakSet() : { has: function () { return false; }, add: function () {}, delete: function () {} };
 
 	function loadUI() {
-		var d = { open: { presets: true, type: true, from: true, to: true, timing: true, trigger: true, target: false, stagger: false, adv: false, tl: true, resp: false, inspect: false }, cat: 'entrance', auto: true, zoom: 1, step: -1, mode: 'simple' };
+		var d = { open: { presets: true, type: true, from: true, to: true, timing: true, trigger: true, target: false, stagger: false, adv: false, tl: true, resp: false, inspect: false }, cat: 'entrance', auto: true, zoom: 1, step: -1, mode: 'simple', dock: true, dockH: 340, dockMin: false };
 		try {
 			var s = JSON.parse(localStorage.getItem(STORE) || '{}');
 			for (var k in s) {
@@ -482,7 +484,13 @@
 		var el = activeElement();
 
 		if (!el || el.id !== elId) {
-			return;
+			// Selection already moved on: write to the element that was edited.
+			el = elId ? allElements().filter(function (x) {
+				return x && x.id === elId;
+			})[0] : null;
+			if (!el) {
+				return;
+			}
 		}
 
 		if (!el.settings || Array.isArray(el.settings)) {
@@ -870,20 +878,41 @@
 		var open = ui.open[id] !== false;
 		var enabled = o.toggle ? !!o.toggle.get() : true;
 
+		var flip = function () {
+			ui.open[id] = !open;
+			saveUI();
+			render();
+		};
+
 		var head = h('div', {
 			class: 'am-sec-head',
+			role: 'button',
+			tabindex: '0',
+			'aria-expanded': open ? 'true' : 'false',
 			on: {
-				click: function () {
-					ui.open[id] = !open;
-					saveUI();
-					render();
+				click: flip,
+				keydown: function (e) {
+					if (e.target === head && (e.key === 'Enter' || e.key === ' ')) {
+						e.preventDefault();
+						flip();
+					}
 				}
 			}
 		},
 		icon(ico, 'am-sec-icon'),
 		h('span', { class: 'am-sec-title', text: title }),
 		o.badge ? h('span', { class: 'am-badge', text: o.badge }) : null,
-		o.toggle ? toggle(o.toggle) : null,
+		o.toggle ? toggle({
+			get: o.toggle.get,
+			set: function (v) {
+				o.toggle.set(v);
+				// Switching a section on opens it, so its settings are visible.
+				if (v) {
+					ui.open[id] = true;
+					saveUI();
+				}
+			}
+		}) : null,
 		icon('chevron', 'am-chevron' + (open ? ' open' : ''))
 		);
 
@@ -2286,10 +2315,50 @@
 					}
 				}
 			}, icon('play')) : null,
+			dockButtons(),
 			menuButton()
 		);
 
-		return [bar, cfg && !cfg.on ? note('Off: nothing is output on the frontend.', 'am-warn') : null];
+		return [bar, cfg && !cfg.on ? note('Off: nothing is output on the frontend. Turn it on to edit the animation (its settings are kept).', 'am-warn') : null];
+	}
+
+	/** Header buttons that move the panel between the sidebar and the bottom dock. */
+	function dockButtons() {
+		var docked = isDocked();
+		var out = [];
+
+		if (docked) {
+			var el = activeElement();
+			if (el && !editClass) {
+				out.push(h('span', { class: 'am-dock-el', title: 'Selected element', text: elementLabel(el) }));
+			}
+			out.push(h('button', {
+				type: 'button',
+				class: 'am-icon-btn am-dock-min' + (ui.dockMin ? ' is-min' : ''),
+				title: ui.dockMin ? 'Expand panel' : 'Collapse panel',
+				on: {
+					click: function () {
+						ui.dockMin = !ui.dockMin;
+						saveUI();
+						placeDock();
+						render();
+					}
+				}
+			}, icon('chevron')));
+		}
+
+		out.push(h('button', {
+			type: 'button',
+			class: 'am-icon-btn',
+			title: docked ? 'Show in the sidebar' : 'Show in a bottom panel under the canvas',
+			on: {
+				click: function () {
+					setDock(!docked);
+				}
+			}
+		}, icon(docked ? 'dockLeft' : 'dockBottom')));
+
+		return out;
 	}
 
 	function menuButton() {
@@ -2316,6 +2385,11 @@
 					var r = b.getBoundingClientRect();
 					menu.style.top = (r.bottom + 4) + 'px';
 					menu.style.left = Math.max(8, r.right - 200) + 'px';
+					// Near the bottom of the window (bottom dock): open upwards.
+					var mh = menu.offsetHeight;
+					if (r.bottom + 4 + mh > window.innerHeight - 8) {
+						menu.style.top = Math.max(8, r.top - 4 - mh) + 'px';
+					}
 					setTimeout(function () {
 						document.addEventListener('click', close, true);
 					}, 0);
@@ -2696,7 +2770,18 @@
 						commit(true);
 					}
 				}
-			}, icon(it.hidden ? 'eyeOff' : 'eye'))
+			}, icon(it.hidden ? 'eyeOff' : 'eye')),
+			it.main ? null : h('button', {
+				type: 'button',
+				class: 'am-icon-btn am-tl-del',
+				title: 'Delete step',
+				on: {
+					click: function (e) {
+						e.stopPropagation();
+						deleteStep(it.index);
+					}
+				}
+			}, icon('trash'))
 			));
 
 			var bar = h('div', {
@@ -2769,6 +2854,22 @@
 		});
 	}
 
+	/** Remove a timeline step (undo with Ctrl/Cmd+Z in Bricks). */
+	function deleteStep(index) {
+		if (!cfg || !cfg.tl.steps[index]) {
+			return;
+		}
+		cfg.tl.steps.splice(index, 1);
+		if (ui.step === index) {
+			ui.step = -1;
+		} else if (ui.step > index) {
+			ui.step--;
+		}
+		stopPreview();
+		commit(true);
+		toast('Step deleted (undo with Ctrl/Cmd+Z)');
+	}
+
 	function stepSettings() {
 		var s = cfg.tl.steps[ui.step];
 
@@ -2793,9 +2894,7 @@
 						commit(true);
 					}, { icon: 'copy', title: 'Duplicate step' }),
 					btn('', function () {
-						cfg.tl.steps.splice(ui.step, 1);
-						ui.step = -1;
-						commit(true);
+						deleteStep(ui.step);
 					}, { icon: 'trash', title: 'Delete step', cls: 'am-danger' })
 				)
 			),
@@ -2872,6 +2971,9 @@
 					ui.step = cfg.tl.steps.length - 1;
 					commit(true);
 				}, { icon: 'plus', cls: 'am-btn-primary' }),
+				ui.step >= 0 && cfg.tl.steps[ui.step] ? btn('Delete step', function () {
+					deleteStep(ui.step);
+				}, { icon: 'trash', cls: 'am-danger', title: 'Delete the selected step' }) : null,
 				h('span', { class: 'am-flex' }),
 				btn('Sequence', function () {
 					cfg.tl.steps.forEach(function (s) {
@@ -3138,7 +3240,8 @@
 					['load', 'Load', 'load', 'Play when the page loads'],
 					['scroll', 'Scroll', 'scroll', 'Play when scrolled into view'],
 					['hover', 'Hover', 'hover', 'Play on hover'],
-					['click', 'Click', 'click', 'Play on click']
+					['click', 'Click', 'click', 'Play on click'],
+					['manual', 'JS', 'code', 'Played by a Bricks Interaction or your own code']
 				], bindPath('trigger'), { small: true }), { full: true })
 			];
 
@@ -3200,7 +3303,7 @@
 			return;
 		}
 
-		var scrollParent = mount.closest('.bricks-panel-scroll, #bricks-panel-inner, #bricks-panel') || null;
+		var scrollParent = mount.closest('.am-dock-body, .bricks-panel-scroll, #bricks-panel-inner, #bricks-panel') || null;
 		var scrollTop = scrollParent ? scrollParent.scrollTop : 0;
 
 		mount.innerHTML = '';
@@ -3215,6 +3318,21 @@
 		if (editClass) {
 			mount.appendChild(classEditBanner());
 		}
+
+		// Switched off (or no animation yet): only the header (switch + menu)
+		// stays. Settings are kept and come back when it is turned on again;
+		// turning it on with no animation starts from the defaults.
+		var isOn = cfg ? !!cfg.on : !!(inherited && !editClass);
+		if (!isOn) {
+			if (!cfg) {
+				mount.appendChild(note('Turn on GSAP Motion to animate this element.'));
+			}
+			if (scrollParent) {
+				scrollParent.scrollTop = scrollTop;
+			}
+			return;
+		}
+
 		mount.appendChild(modeSwitch());
 
 		if (cfg) {
@@ -3871,14 +3989,161 @@
 		}
 	}
 
+	/* ================================================================== */
+	/* Bottom dock                                                         */
+	/* ================================================================== */
+
+	var dock = null;
+	var dockBody = null;
+
+	function isDocked() {
+		return ui.dock !== false && !!dock && !!mount && dock.contains(mount);
+	}
+
+	function setDock(on) {
+		ui.dock = !!on;
+		saveUI();
+		ensureMount();
+		render();
+	}
+
+	function buildDock() {
+		if (dock) {
+			return dock;
+		}
+
+		var handle = h('div', { class: 'am-dock-resize', title: 'Drag to resize' });
+		dockBody = h('div', { class: 'am-dock-body' });
+		dock = h('div', { id: 'avro-motion-dock', class: 'am-dock' }, handle, dockBody);
+
+		handle.addEventListener('pointerdown', function (e) {
+			if (ui.dockMin) {
+				return;
+			}
+			e.preventDefault();
+			handle.setPointerCapture(e.pointerId);
+			dock.classList.add('is-resizing');
+
+			var move = function (ev) {
+				var bottom = dock.getBoundingClientRect().bottom;
+				ui.dockH = Math.round(bottom - ev.clientY);
+				placeDock();
+			};
+			var up = function () {
+				handle.removeEventListener('pointermove', move);
+				handle.removeEventListener('pointerup', up);
+				handle.removeEventListener('pointercancel', up);
+				dock.classList.remove('is-resizing');
+				placeDock();
+				saveUI();
+			};
+
+			handle.addEventListener('pointermove', move);
+			handle.addEventListener('pointerup', up);
+			handle.addEventListener('pointercancel', up);
+		});
+
+		document.body.appendChild(dock);
+		window.addEventListener('resize', placeDock);
+
+		var preview = document.getElementById('bricks-preview');
+		if (preview && typeof ResizeObserver === 'function') {
+			// Canvas resizes when the sidebar collapses / preview mode toggles.
+			new ResizeObserver(function () {
+				ensureMount();
+				placeDock();
+			}).observe(preview);
+		}
+
+		return dock;
+	}
+
+	/** Fit the dock to the bottom of the canvas column (#bricks-preview). */
+	function placeDock() {
+		if (!dock || dock.hidden) {
+			return;
+		}
+
+		var preview = document.getElementById('bricks-preview');
+		var r = preview ? preview.getBoundingClientRect() : null;
+
+		if (!r || r.width < 50) {
+			r = { left: 0, width: window.innerWidth, bottom: window.innerHeight, height: window.innerHeight };
+		}
+
+		dock.style.left = r.left + 'px';
+		dock.style.width = r.width + 'px';
+		dock.style.bottom = Math.max(0, window.innerHeight - r.bottom) + 'px';
+		dock.classList.toggle('is-min', !!ui.dockMin);
+
+		if (ui.dockMin) {
+			dock.style.height = '';
+		} else {
+			var max = Math.max(160, r.height - 60);
+			dock.style.height = Math.min(max, Math.max(160, Number(ui.dockH) || 340)) + 'px';
+		}
+
+		// Shrink the canvas instead of covering it (not while dragging: the
+		// iframe would reflow on every pointer move; applied on release).
+		if (!dock.classList.contains('is-resizing')) {
+			reserveCanvas(dock.offsetHeight);
+		}
+	}
+
+	/** Bottom padding on the canvas column so the dock never covers the page. */
+	function reserveCanvas(px) {
+		var preview = document.getElementById('bricks-preview');
+		if (!preview) {
+			return;
+		}
+		var value = px > 0 ? Math.round(px) + 'px' : '';
+		if (preview.style.paddingBottom !== value) {
+			preview.style.boxSizing = value ? 'border-box' : '';
+			preview.style.paddingBottom = value;
+		}
+	}
+
+	function showDock(show) {
+		if (!dock) {
+			return;
+		}
+		if (dock.hidden === !show) {
+			return;
+		}
+		dock.hidden = !show;
+		if (show) {
+			placeDock();
+		} else {
+			reserveCanvas(0);
+		}
+	}
+
+	/** Placeholder left in the sidebar group while the panel is docked. */
+	function dockStub() {
+		return h('div', { class: 'am-dock-stub' },
+			h('span', { text: 'GSAP Motion is open in the panel under the canvas.' }),
+			h('button', {
+				type: 'button',
+				class: 'am-link',
+				on: {
+					click: function () {
+						setDock(false);
+					}
+				}
+			}, 'Show here instead')
+		);
+	}
+
 	/**
-	 * Mount the panel into the info control rendered by PHP
-	 * (.avro-motion-mount) whenever Bricks shows it; unmount when it's gone.
+	 * Mount the panel whenever Bricks shows our info control
+	 * (.avro-motion-mount): into the bottom dock (default) or into the
+	 * control itself. Unmount / hide the dock when the control is gone.
 	 */
 	function ensureMount() {
 		var host = document.querySelector('#bricks-panel .avro-motion-mount') || document.querySelector('.avro-motion-mount');
 
 		if (!host) {
+			showDock(false);
 			if (active) {
 				active = false;
 				stopPreview();
@@ -3890,10 +4155,33 @@
 			mount = h('div', { id: 'avro-motion-panel' });
 		}
 
-		if (mount.parentNode !== host) {
-			host.textContent = '';
-			host.appendChild(mount);
-			host.classList.add('is-mounted');
+		var target = host;
+		// Sidebar hidden (Bricks preview mode, collapsed panel): hide the dock too.
+		var g = globals();
+		var hostVisible = host.getClientRects().length > 0 && !(g && g.$_state && g.$_state.isPreviewing);
+
+		if (ui.dock !== false) {
+			buildDock();
+			showDock(hostVisible);
+			target = dockBody;
+			if (!host.querySelector('.am-dock-stub')) {
+				host.textContent = '';
+				host.appendChild(dockStub());
+			}
+		} else {
+			showDock(false);
+			if (host.querySelector('.am-dock-stub')) {
+				host.textContent = '';
+			}
+		}
+
+		host.classList.add('is-mounted');
+
+		if (!active || mount.parentNode !== target) {
+			if (target === host && mount.parentNode !== host) {
+				host.textContent = '';
+			}
+			target.appendChild(mount);
 			active = true;
 			readFromElement();
 			render();
@@ -3907,6 +4195,15 @@
 		if (id === elId) {
 			return;
 		}
+
+		// Flush a pending (debounced) write to the previous element first,
+		// so the last edit is not lost when switching quickly.
+		if (saveTimer) {
+			clearTimeout(saveTimer);
+			saveTimer = null;
+			writeToElement();
+		}
+		clearTimeout(autoTimer);
 
 		stopPreview();
 		if (editClass) {
@@ -3942,6 +4239,13 @@
 		g.$_watch(function () {
 			return s.activeElement ? s.activeElement.id : null;
 		}, onElementChange);
+
+		// Bricks preview mode (eye icon): hide / show the bottom dock.
+		g.$_watch(function () {
+			return !!s.isPreviewing;
+		}, function () {
+			ensureMount();
+		});
 
 		// Builder device (breakpoint) switch: update the preview bar.
 		g.$_watch(function () {

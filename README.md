@@ -15,6 +15,7 @@ A Bricks Builder addon that adds a **GSAP Motion** panel to every element, so yo
 ### Easy to use
 
 - **Simple / Advanced** panel: presets, trigger and timing first, everything else one click away
+- **Bottom panel** under the canvas (default) with a wide, multi-column layout; resizable, collapsible, or move it back to the sidebar
 - **Suggested presets** for the selected element (headings, numbers, images, buttons, containers…)
 - **Recipes**: one-click timelines from the elements inside (sequence, overlap, hero intro, pinned card stack)
 - **Class animations**: share one animation with a Bricks global class so every `.card` animates alike

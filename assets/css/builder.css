@@ -1762,3 +1762,182 @@
 	gap: 4px;
 	margin-top: 10px;
 }
+
+/* ---------- Bottom dock (panel under the canvas) ---------- */
+
+#avro-motion-dock {
+	position: fixed;
+	bottom: 0;
+	left: 0;
+	z-index: 9990;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--builder-bg);
+	border-top: 1px solid var(--builder-border-color);
+	box-shadow: 0 -8px 24px -12px rgba(0, 0, 0, .55);
+	color: var(--builder-color);
+}
+
+#avro-motion-dock[hidden] {
+	display: none;
+}
+
+#avro-motion-dock .am-dock-resize {
+	flex: none;
+	height: 6px;
+	margin-top: -3px;
+	cursor: ns-resize;
+	touch-action: none;
+	position: relative;
+}
+
+#avro-motion-dock .am-dock-resize::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 4px;
+	width: 36px;
+	height: 3px;
+	margin-left: -18px;
+	border-radius: 3px;
+	background: var(--builder-border-color);
+}
+
+#avro-motion-dock .am-dock-resize:hover::after,
+#avro-motion-dock.is-resizing .am-dock-resize::after {
+	background: var(--builder-color-accent);
+}
+
+#avro-motion-dock.is-min .am-dock-resize {
+	cursor: default;
+}
+
+#avro-motion-dock.is-min .am-dock-resize::after {
+	display: none;
+}
+
+/* While resizing, keep the canvas iframe from swallowing pointer events. */
+body:has(#avro-motion-dock.is-resizing) iframe {
+	pointer-events: none;
+}
+
+#avro-motion-dock .am-dock-body {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 0 14px 10px;
+}
+
+/* Wide layout: settings sections flow into columns. */
+#avro-motion-dock #avro-motion-panel {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+	align-items: start;
+	gap: 8px 14px;
+}
+
+#avro-motion-dock #avro-motion-panel > * {
+	grid-column: 1 / -1;
+}
+
+#avro-motion-dock #avro-motion-panel > .am-sec {
+	grid-column: auto;
+}
+
+#avro-motion-dock #avro-motion-panel > .am-sec[data-sec="presets"],
+#avro-motion-dock #avro-motion-panel > .am-sec[data-sec="basics"],
+#avro-motion-dock #avro-motion-panel > .am-sec[data-sec="tl"] {
+	grid-column: 1 / -1;
+}
+
+#avro-motion-dock #avro-motion-panel > .am-mode {
+	max-width: 320px;
+}
+
+#avro-motion-dock #avro-motion-panel > .am-header {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	height: 40px;
+	background: var(--builder-bg);
+	border-bottom: 1px solid var(--builder-border-color);
+}
+
+#avro-motion-dock.is-min #avro-motion-panel > :not(.am-header) {
+	display: none;
+}
+
+#avro-motion-dock.is-min #avro-motion-panel > .am-header {
+	border-bottom: 0;
+}
+
+#avro-motion-panel .am-dock-el {
+	max-width: 220px;
+	padding: 2px 8px;
+	overflow: hidden;
+	border: 1px solid var(--builder-border-color);
+	border-radius: 20px;
+	color: var(--builder-color-description);
+	font-size: 11px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+#avro-motion-panel .am-dock-min .am-icon {
+	transition: transform .15s ease;
+}
+
+#avro-motion-panel .am-dock-min.is-min .am-icon {
+	transform: rotate(180deg);
+}
+
+/* Placeholder in the sidebar group while docked. */
+.am-dock-stub {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	padding: 4px 0 8px;
+	color: var(--builder-color-description);
+	font-size: 12px;
+	font-weight: 400;
+	line-height: 1.4;
+}
+
+.am-dock-stub .am-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--builder-color-accent);
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+/* ---------- Timeline: delete step ---------- */
+
+#avro-motion-panel .am-tl-label .am-tl-del {
+	display: none;
+}
+
+#avro-motion-panel .am-tl-label:hover .am-tl-del,
+#avro-motion-panel .am-tl-label.selected .am-tl-del {
+	display: inline-flex;
+}
+
+#avro-motion-panel .am-tl-del:hover {
+	color: var(--builder-color-danger);
+	opacity: 1;
+}
+
+/* Bottom dock has room for readable row names. */
+#avro-motion-dock #avro-motion-panel .am-tl-view {
+	grid-template-columns: 180px minmax(0, 1fr);
+}
+
+/* Keyboard focus on section headers. */
+#avro-motion-panel .am-sec-head:focus-visible {
+	outline: 2px solid var(--builder-color-accent);
+	outline-offset: -2px;
+}

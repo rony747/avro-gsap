@@ -3,7 +3,7 @@
  * Plugin Name:       Avro GSAP Motion
  * Plugin URI:        https://github.com/avro/avro-gsap
  * Description:       Adds a "GSAP Motion" panel (Content tab) to every Bricks Builder element: presets, from/to animations, ScrollTrigger, hover/click triggers, SplitText, stagger, timelines and more. Powered by GSAP 3.15.
- * Version:           2.2.0
+ * Version:           2.3.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Avro
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AVRO_GSAP_VERSION', '2.2.0' );
+define( 'AVRO_GSAP_VERSION', '2.3.0' );
 define( 'AVRO_GSAP_GSAP_VERSION', '3.15.1' );
 // Bricks version the builder panel was last verified against (it hooks into
 // the builder's internal Vue state, which can change between Bricks releases).
