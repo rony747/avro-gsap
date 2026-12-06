@@ -620,6 +620,9 @@
 				var start = t.special.counter.from !== undefined ? t.special.counter.from : info.value;
 				var end = t.special.counter.to !== undefined ? t.special.counter.to : info.value;
 				var proxy = { n: start };
+				var sync = function () {
+					target.textContent = formatNumber(proxy.n, info);
+				};
 
 				target.textContent = formatNumber(start, info);
 
@@ -628,10 +631,19 @@
 					duration: vars.duration,
 					ease: vars.ease,
 					delay: vars.delay || 0,
-					onUpdate: function () {
-						target.textContent = formatNumber(proxy.n, info);
-					}
+					onUpdate: sync
 				}, position);
+
+				// ScrollTrigger.refresh() (resize) re-renders the timeline at its
+				// start and restores it with callbacks suppressed: re-sync the text
+				// afterwards, or a finished counter would show its start value.
+				var ST = root.ScrollTrigger;
+				if (ST && ST.addEventListener) {
+					ST.addEventListener('refresh', sync);
+					cleanups.push(function () {
+						ST.removeEventListener('refresh', sync);
+					});
+				}
 			});
 		}
 
@@ -699,6 +711,19 @@
 			animation: tl,
 			invalidateOnRefresh: true
 		};
+
+		// A refresh (fonts loaded, window load, resize) reverts + invalidates the
+		// timeline and re-renders it at time 0, which only restores tweens that
+		// start at 0: staggered / later steps lose their start state and flash
+		// their final state until their turn. Re-apply every start state for a
+		// timeline that has not started yet (end -> start, events suppressed).
+		if (!s.scrub) {
+			out.onRefresh = function () {
+				if (tl.progress() === 0 && !tl.isActive()) {
+					tl.progress(1, true).progress(0, true);
+				}
+			};
+		}
 
 		if (s.end) {
 			out.end = s.end;
